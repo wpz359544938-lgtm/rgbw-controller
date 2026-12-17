@@ -122,6 +122,20 @@ Deploy via GitHub Pages:
 npm run deploy
 ```
 
+### Standalone SP649E Web Control
+
+`app/public/sp649e.html` is a self-contained page that controls a BanlanX SP649E
+RGBW controller directly over Web Bluetooth, without an ESP32. After building or
+deploying the app, open `/sp649e.html` from an HTTPS origin (or `localhost`) in
+Chrome or Edge on Android or Windows.
+
+- Controls power, RGB color, white level, and brightness.
+- Does not support iOS/Safari or Firefox, and will not work from an HTTP LAN page.
+- The page must stay open while controlling; while connected, the BanlanX app
+  cannot connect to the same controller. The 2.4G remote still works, but the
+  page does not mirror remote changes.
+- Dynamic effects, Alexa, and scheduling are not included.
+
 ---
 
 ## 🔘 BOOT Button Behavior

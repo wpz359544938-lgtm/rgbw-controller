@@ -404,6 +404,33 @@
       font-weight: 700;
     }
 
+    .diagnostics {
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid color-mix(in srgb, var(--md-outline-variant) 70%, transparent);
+    }
+
+    .diagnostics summary {
+      width: fit-content;
+      color: var(--md-primary);
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .diagnostics pre {
+      margin: 10px 0 0;
+      padding: 12px;
+      border-radius: 8px;
+      background-color: var(--md-surface-container-lowest);
+      color: var(--md-on-surface-variant);
+      font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
     .sr-only {
       position: absolute;
       width: 1px;
@@ -489,6 +516,10 @@
         <button type="button" class="btn btn-text" id="show-all-btn">显示所有蓝牙设备</button>
       </div>
     </div>
+    <details class="diagnostics" id="diagnostics" hidden>
+      <summary>连接诊断</summary>
+      <pre id="diagnostics-text"></pre>
+    </details>
   </section>
 
   <p class="notice" id="message" role="alert" hidden></p>
@@ -545,7 +576,9 @@
     const CHARACTERISTIC_UUID = "0000ffe1-0000-1000-8000-00805f9b34fb";
     const STORAGE_KEY = "sp649e-control-v1";
     const SEND_DELAY_MS = 60;
-    const FRAME_GAP_MS = 20;
+    const FRAME_GAP_MS = 400;
+    const VERIFY_TIMEOUT_MS = 2000;
+    const SP649E_LIGHT_TYPE = 0x88;
     const DEFAULT_SETTINGS = {color: "#ffb46b", white: 0, brightness: 80};
 
     const el = {
@@ -556,6 +589,8 @@
       disconnectBtn: document.getElementById("disconnect-btn"),
       showAllBtn: document.getElementById("show-all-btn"),
       message: document.getElementById("message"),
+      diagnostics: document.getElementById("diagnostics"),
+      diagnosticsText: document.getElementById("diagnostics-text"),
       controls: document.getElementById("controls"),
       powerBtn: document.getElementById("power-btn"),
       color: document.getElementById("color"),
@@ -569,14 +604,26 @@
     let activeDevice = null;
     let characteristic = null;
     let writeMode = null;
+    let activeServiceUuid = "";
     let connectionState = "disconnected";
     let connectionEpoch = 0;
-    let disconnectOutcome = "manual";
     let powerOn = false;
     let revision = 0;
     let sentRevision = 0;
     let sending = false;
     let sendTimer = null;
+
+    let notificationsEnabled = false;
+    let notificationListenerAttached = false;
+    let notificationCharacteristic = null;
+    let rxBuffer = [];
+    let statusWaiter = null;
+    let deviceMode = null;
+    let devicePower = null;
+    let deviceLightType = null;
+    let lastStatusInfo = null;
+    let lastSentHex = "";
+    let verification = null;
 
     const supported = window.isSecureContext
       && typeof navigator.bluetooth?.requestDevice === "function";
@@ -692,6 +739,7 @@
       el.connectBtn.hidden = true;
       el.showAllBtn.hidden = true;
       el.disconnectBtn.hidden = true;
+      hideDiagnostics();
       setControlsEnabled(false);
 
       if (!window.isSecureContext) {
@@ -714,13 +762,31 @@
       setControlsEnabled(connected);
     }
 
+    function buildFilters() {
+      return [
+        {namePrefix: "SP649E"},
+        {
+          manufacturerData: [{
+            companyIdentifier: 0x5053,
+            dataPrefix: new Uint8Array([0x34, 0x10])
+          }]
+        },
+        {
+          manufacturerData: [{
+            companyIdentifier: 0x5053
+          }]
+        }
+      ];
+    }
+
     async function connect(showAll) {
       if (!supported || connectionState === "connecting" || connectionState === "connected") return;
 
       clearMessage();
+      hideDiagnostics();
       connectionState = "connecting";
       applyConnectionUi();
-      setStatus("connecting", showAll ? "正在查找蓝牙设备…" : "正在查找 SP649E…");
+      setStatus("connecting", showAll ? "正在查找蓝牙设备（扫描所有设备可能较慢）…" : "正在查找 SP649E…");
 
       let selected = null;
       try {
@@ -731,23 +797,15 @@
         if (showAll) {
           options.acceptAllDevices = true;
         } else {
-          options.filters = [
-            {namePrefix: "SP649E"},
-            {
-              manufacturerData: [{
-                companyIdentifier: 0x5053,
-                dataPrefix: new Uint8Array([0x34, 0x10])
-              }]
-            }
-          ];
+          options.filters = buildFilters();
         }
 
         selected = await navigator.bluetooth.requestDevice(options);
         setStatus("connecting", "正在连接灯…");
 
         const server = await selected.gatt.connect();
-        const service = await findService(server);
-        const controlCharacteristic = await findCharacteristic(service);
+        const found = await findService(server);
+        const controlCharacteristic = await findCharacteristic(found.service);
         const mode = detectWriteMode(controlCharacteristic);
 
         if (!mode) {
@@ -757,20 +815,54 @@
         activeDevice = selected;
         characteristic = controlCharacteristic;
         writeMode = mode;
+        activeServiceUuid = found.uuid;
         connectionEpoch += 1;
-        connectionState = "connected";
-        disconnectOutcome = "manual";
-        sending = false;
-        clearTimeout(sendTimer);
-        sendTimer = null;
-
+        const epoch = connectionEpoch;
+        resetLinkTracking();
         activeDevice.addEventListener("gattserverdisconnected", onGattDisconnected);
         el.deviceName.textContent = activeDevice.name || "SP649E";
         el.deviceName.hidden = false;
 
-        setStatus("connected", "已连接");
+        setStatus("connecting", "正在验证设备…");
+        const result = await verifySp649e(epoch);
+        if (epoch !== connectionEpoch) return;
+
+        verification = result;
+
+        if (result.status === "mismatch") {
+          const lightType = formatHexByte(result.lightType);
+          closeConnection("error",
+            `已连接到其他型号的设备（灯型 0x${lightType}，不是 SP649E），请重新选择。`);
+          return;
+        }
+
+        connectionState = "connected";
+        sending = false;
+        clearTimeout(sendTimer);
+        sendTimer = null;
+
+        if (result.status === "verified") {
+          setStatus("connected", "已连接");
+          clearMessage();
+        } else {
+          setStatus("error", "已连接（未确认设备）");
+          if (result.status === "unsupported") {
+            showMessage("已连接，但该设备不支持状态通知，无法确认是否为 SP649E；如果按钮无效，请断开后重新选择设备。");
+          } else {
+            showMessage("已连接，但设备没有返回 SP649E 状态响应，可能连错了设备；如果按钮无效，请断开后重新选择。");
+          }
+        }
+
         applyConnectionUi();
+        el.diagnostics.open = result.status !== "verified";
+        updateDiagnostics();
       } catch (error) {
+        if (activeDevice) {
+          closeConnection("error");
+          showMessage(describeError(error));
+          return;
+        }
+
         if (selected?.gatt?.connected) {
           try {
             selected.gatt.disconnect();
@@ -779,11 +871,11 @@
           }
         }
 
-        activeDevice = null;
         characteristic = null;
         writeMode = null;
         connectionState = "disconnected";
         el.deviceName.hidden = true;
+        hideDiagnostics();
         applyConnectionUi();
 
         if (error?.name === "NotFoundError") {
@@ -798,7 +890,7 @@
     async function findService(server) {
       for (const uuid of SERVICE_UUIDS) {
         try {
-          return await server.getPrimaryService(uuid);
+          return {service: await server.getPrimaryService(uuid), uuid};
         } catch (_) {
           // 尝试下一个服务 UUID。
         }
@@ -845,6 +937,156 @@
       }
     }
 
+    function resetLinkTracking() {
+      notificationsEnabled = false;
+      rxBuffer = [];
+      resolveStatusWaiter(false);
+      deviceMode = null;
+      devicePower = null;
+      deviceLightType = null;
+      lastStatusInfo = null;
+      lastSentHex = "";
+      verification = null;
+    }
+
+    async function verifySp649e(epoch) {
+      const result = {
+        status: "unverified",
+        notify: false,
+        gotStatus: false,
+        lightType: null,
+        error: null
+      };
+
+      const properties = characteristic.properties || {};
+      const canNotify = Boolean(properties.notify || properties.indicate)
+        && typeof characteristic.startNotifications === "function";
+
+      if (canNotify) {
+        try {
+          notificationCharacteristic = characteristic;
+          notificationCharacteristic.addEventListener("characteristicvaluechanged", onCharacteristicValueChanged);
+          notificationListenerAttached = true;
+          await notificationCharacteristic.startNotifications();
+          if (epoch !== connectionEpoch) {
+            return {...result, status: "unsupported"};
+          }
+          notificationsEnabled = true;
+          result.notify = true;
+        } catch (error) {
+          removeNotificationListener();
+          result.error = error;
+        }
+      }
+
+      const statusPromise = notificationsEnabled ? waitForStatus(VERIFY_TIMEOUT_MS) : null;
+
+      try {
+        await writeFrame(frame(0x02, [0x01]));
+      } catch (error) {
+        result.error = error;
+        resolveStatusWaiter(false);
+        if (epoch === connectionEpoch) {
+          result.status = "unverified";
+        }
+        return result;
+      }
+
+      if (!statusPromise) {
+        result.status = "unsupported";
+        return result;
+      }
+
+      const received = await statusPromise;
+      if (received) {
+        result.gotStatus = true;
+        result.lightType = deviceLightType;
+        result.status = deviceLightType === SP649E_LIGHT_TYPE ? "verified" : "mismatch";
+      } else {
+        result.status = "unverified";
+      }
+      return result;
+    }
+
+    function waitForStatus(timeoutMs) {
+      resolveStatusWaiter(false);
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          if (statusWaiter && statusWaiter.timer === timer) {
+            statusWaiter = null;
+            resolve(false);
+          }
+        }, timeoutMs);
+        statusWaiter = {
+          timer,
+          resolve: (received) => {
+            clearTimeout(timer);
+            statusWaiter = null;
+            resolve(received);
+          }
+        };
+      });
+    }
+
+    function resolveStatusWaiter(received) {
+      if (!statusWaiter) return;
+      const waiter = statusWaiter;
+      statusWaiter = null;
+      clearTimeout(waiter.timer);
+      waiter.resolve(received);
+    }
+
+    function onCharacteristicValueChanged(event) {
+      const view = event.target?.value;
+      if (!view || typeof view.byteLength !== "number") return;
+
+      for (let index = 0; index < view.byteLength; index += 1) {
+        rxBuffer.push(view.getUint8(index));
+      }
+
+      if (rxBuffer.length > 1024) {
+        rxBuffer = rxBuffer.slice(-256);
+      }
+
+      while (rxBuffer.length >= 6) {
+        if (rxBuffer[0] !== 0x53) {
+          rxBuffer.shift();
+          continue;
+        }
+
+        const packetLength = 6 + rxBuffer[5];
+        if (rxBuffer.length < packetLength) break;
+
+        const packet = rxBuffer.slice(0, packetLength);
+        rxBuffer = rxBuffer.slice(packetLength);
+        handlePacket(packet);
+      }
+    }
+
+    function handlePacket(packet) {
+      if (packet.length < 33 || packet[1] !== 0x02) return;
+
+      deviceLightType = packet[19];
+      devicePower = packet[29] > 0;
+      deviceMode = packet[32];
+      lastStatusInfo = {
+        lightType: deviceLightType,
+        mode: deviceMode,
+        power: devicePower
+      };
+
+      updateDiagnostics();
+      resolveStatusWaiter(true);
+    }
+
+    function removeNotificationListener() {
+      if (notificationCharacteristic && notificationListenerAttached) {
+        notificationCharacteristic.removeEventListener("characteristicvaluechanged", onCharacteristicValueChanged);
+      }
+      notificationListenerAttached = false;
+      notificationCharacteristic = null;
+    }
+
     function onGattDisconnected() {
       closeConnection("lost");
     }
@@ -853,8 +1095,12 @@
       closeConnection("manual");
     }
 
-    function closeConnection(outcome) {
+    function closeConnection(outcome, errorText = null) {
       const previousDevice = activeDevice;
+
+      removeNotificationListener();
+      resolveStatusWaiter(false);
+      notificationCharacteristic = null;
 
       if (previousDevice) {
         previousDevice.removeEventListener("gattserverdisconnected", onGattDisconnected);
@@ -877,9 +1123,11 @@
       revision = 0;
       clearTimeout(sendTimer);
       sendTimer = null;
+      resetLinkTracking();
 
       el.deviceName.hidden = true;
       el.deviceName.textContent = "";
+      hideDiagnostics();
       applyConnectionUi();
 
       if (outcome === "lost") {
@@ -887,10 +1135,65 @@
         showMessage("与灯的连接已断开，请重新连接。");
       } else if (outcome === "error") {
         setStatus("error", "连接失败");
+        if (errorText) showMessage(errorText);
       } else {
         setStatus("neutral", "未连接");
         clearMessage();
       }
+    }
+
+    function hideDiagnostics() {
+      el.diagnostics.hidden = true;
+      el.diagnostics.open = false;
+      el.diagnosticsText.textContent = "";
+    }
+
+    function updateDiagnostics() {
+      if (!activeDevice) {
+        hideDiagnostics();
+        return;
+      }
+
+      const properties = characteristic?.properties || {};
+      const lines = [
+        `设备名称: ${activeDevice.name || "(未知)"}`,
+        `设备标识: ${activeDevice.id || "-"}`,
+        `服务/特征: ${activeServiceUuid || "-"} / ${CHARACTERISTIC_UUID}`,
+        `写入方式: ${writeMode || "-"} (write=${Boolean(properties.write)}, writeWithoutResponse=${Boolean(properties.writeWithoutResponse)}, notify=${Boolean(properties.notify)})`,
+        `状态通知: ${notificationsEnabled ? "已开启" : "不可用/未开启"}`
+      ];
+
+      if (verification) {
+        if (verification.status === "verified") {
+          lines.push(`设备验证: 通过 (灯型 0x${formatHexByte(deviceLightType)})`);
+        } else if (verification.status === "mismatch") {
+          lines.push(`设备验证: 型号不符 (灯型 0x${formatHexByte(deviceLightType)})`);
+        } else if (verification.status === "unsupported") {
+          lines.push("设备验证: 未进行（不支持状态通知）");
+        } else {
+          const suffix = verification.error ? `：${describeError(verification.error)}` : "";
+          lines.push(`设备验证: 未确认（未收到状态响应${suffix}）`);
+        }
+      }
+
+      if (lastStatusInfo) {
+        lines.push(`最近状态: 灯型 0x${formatHexByte(lastStatusInfo.lightType)}，模式 0x${formatHexByte(lastStatusInfo.mode)}，电源 ${lastStatusInfo.power ? "开" : "关"}`);
+      }
+
+      if (lastSentHex) {
+        lines.push(`最近发送: ${lastSentHex}`);
+      }
+
+      el.diagnosticsText.textContent = lines.join("\n");
+      el.diagnostics.hidden = false;
+    }
+
+    function formatHexByte(value) {
+      return Number(value).toString(16).padStart(2, "0").toUpperCase();
+    }
+
+    function toHex(bytes) {
+      return Array.from(bytes, (value) => formatHexByte(value)).join(" ");
     }
 
     function hexToRgb(hex) {
@@ -921,17 +1224,37 @@
       return new Uint8Array([0x53, command, 0x00, 0x01, 0x00, body.length, ...body]);
     }
 
-    function buildFrames(state) {
+    function buildPlan(state) {
+      const plan = {
+        on: state.on,
+        frames: [],
+        setsMode: false,
+        setsPowerOn: false,
+        setsPowerOff: false
+      };
+
       if (!state.on) {
-        return [frame(0x50, [0x00])];
+        if (devicePower !== false) {
+          plan.frames.push(frame(0x50, [0x00]));
+          plan.setsPowerOff = true;
+        }
+        return plan;
       }
 
-      return [
-        frame(0x53, [0x01, 0x01]),
-        frame(0x52, [state.r, state.g, state.b, 0xff]),
-        frame(0x51, [0x01, state.w]),
-        frame(0x50, [0x01])
-      ];
+      if (deviceMode !== 0x01) {
+        plan.frames.push(frame(0x53, [0x01, 0x01]));
+        plan.setsMode = true;
+      }
+
+      plan.frames.push(frame(0x52, [state.r, state.g, state.b, 0xff]));
+      plan.frames.push(frame(0x51, [0x01, state.w]));
+
+      if (devicePower !== true) {
+        plan.frames.push(frame(0x50, [0x01]));
+        plan.setsPowerOn = true;
+      }
+
+      return plan;
     }
 
     function requestSync(immediate) {
@@ -953,11 +1276,25 @@
       const epoch = connectionEpoch;
       const targetRevision = revision;
       const state = readDesiredState();
+      const plan = buildPlan(state);
+
+      if (plan.frames.length === 0) {
+        sentRevision = targetRevision;
+        return;
+      }
 
       sending = true;
       try {
-        await writeFrames(buildFrames(state), epoch);
+        await writeFrames(plan.frames, epoch);
         if (epoch !== connectionEpoch) return;
+
+        if (plan.on) {
+          if (plan.setsMode) deviceMode = 0x01;
+          if (plan.setsPowerOn) devicePower = true;
+        } else if (plan.setsPowerOff) {
+          devicePower = false;
+        }
+
         sentRevision = targetRevision;
       } catch (error) {
         if (epoch !== connectionEpoch) return;
@@ -969,6 +1306,7 @@
 
       if (epoch !== connectionEpoch) return;
       sending = false;
+      updateDiagnostics();
 
       if (sentRevision !== revision) {
         clearTimeout(sendTimer);
@@ -991,6 +1329,8 @@
     }
 
     async function writeFrame(data) {
+      lastSentHex = toHex(data);
+
       if (writeMode === "withResponse") {
         await characteristic.writeValueWithResponse(data);
       } else if (writeMode === "withoutResponse") {
