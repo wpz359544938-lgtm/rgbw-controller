@@ -3,25 +3,31 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
   <title>SP649E 灯光控制</title>
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
   <style>
     :root {
-      --bg: #f4f3ef;
-      --surface: #ffffff;
-      --text: #1f1d1a;
-      --muted: #6b655c;
-      --faint: #8a8378;
-      --line: #e2ded6;
-      --line-strong: #d3cdc2;
-      --accent: #b45309;
-      --accent-strong: #984507;
-      --success: #2f7d4f;
-      --danger: #b42318;
-      --radius: 14px;
+      color-scheme: light dark;
+      --md-primary: light-dark(#005cbb, #abc7ff);
+      --md-on-primary: light-dark(#ffffff, #002f65);
+      --md-surface: light-dark(#faf9fd, #121316);
+      --md-on-surface: light-dark(#1a1b1f, #e3e2e6);
+      --md-on-surface-variant: light-dark(#44474e, #e0e2ec);
+      --md-surface-container-high: light-dark(#e9e7eb, #292a2c);
+      --md-surface-container-lowest: light-dark(#ffffff, #0d0e11);
+      --md-outline: light-dark(#74777f, #8e9099);
+      --md-outline-variant: light-dark(#c4c6d0, #44474e);
+      --md-error: light-dark(#ba1a1a, #ffb4ab);
+      --md-error-container: light-dark(#ffdad6, #93000a);
+      --md-on-error-container: light-dark(#93000a, #ffdad6);
+      --md-success: light-dark(#2f7d4f, #7bd69a);
+      --md-level1: 0 2px 1px -1px rgba(0, 0, 0, .2), 0 1px 1px 0 rgba(0, 0, 0, .14), 0 1px 3px 0 rgba(0, 0, 0, .12);
     }
 
-    * {
+    *,
+    *::before,
+    *::after {
       box-sizing: border-box;
     }
 
@@ -30,16 +36,15 @@
     }
 
     html {
-      -webkit-text-size-adjust: 100%;
+      color-scheme: light dark;
+      background: var(--md-surface);
     }
 
     body {
       margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-      font-size: 15px;
-      line-height: 1.5;
+      background: var(--md-surface);
+      color: var(--md-on-surface);
+      font-family: Roboto, "Helvetica Neue", "PingFang SC", "Microsoft YaHei", sans-serif;
       -webkit-font-smoothing: antialiased;
     }
 
@@ -49,70 +54,84 @@
     }
 
     :focus-visible {
-      outline: 2px solid var(--text);
+      outline: 3px solid color-mix(in srgb, var(--md-primary) 70%, transparent);
       outline-offset: 2px;
     }
 
     .page {
-      width: min(100% - 32px, 680px);
-      margin: 0 auto;
-      padding: 36px 0 56px;
-      display: grid;
-      gap: 18px;
-    }
-
-    .intro {
-      display: grid;
-      gap: 8px;
-      margin-bottom: 2px;
-    }
-
-    .eyebrow {
-      margin: 0;
-      color: var(--faint);
-      font-size: 12px;
-      font-weight: 650;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
+      min-height: 100vh;
+      padding: 2rem;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--md-surface);
+      color: var(--md-on-surface);
+      font-size: 16px;
     }
 
     h1 {
-      margin: 0;
-      font-size: clamp(25px, 5vw, 31px);
-      line-height: 1.2;
-      font-weight: 650;
-      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 1rem;
+      margin: 21.44px 0 24px;
+      color: var(--md-on-surface);
+      font-size: 2rem;
+      font-weight: 700;
+      line-height: normal;
+      text-align: center;
     }
 
-    .lede {
-      margin: 0;
-      max-width: 48ch;
-      color: var(--muted);
-      font-size: 14px;
+    .app-logo {
+      flex: none;
+      width: 72px;
+      height: 72px;
+      margin: 0.5rem;
     }
 
-    .panel {
-      display: block;
-      margin: 0;
-      min-width: 0;
-      padding: 18px;
-      background: var(--surface);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
+    .card {
+      width: 100%;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 2rem 2rem 1.5rem;
+      background-color: var(--md-surface-container-high);
+      color: var(--md-on-surface);
+      border: 1px solid var(--md-outline-variant);
+      border-radius: 12px;
     }
 
-    .connection {
+    .card + .card,
+    .card + .notice,
+    .notice + .card {
+      margin-top: 1rem;
+    }
+
+    .card h2 {
+      margin: 0 0 20px;
+      text-align: center;
+      color: var(--md-on-surface);
+      font-size: 24px;
+      font-weight: 700;
+      line-height: normal;
+    }
+
+    .card-text {
+      margin: 16px 0;
+      font-size: 16px;
+      line-height: 1.5;
+    }
+
+    .connection-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px 18px;
+      gap: 16px 24px;
       flex-wrap: wrap;
     }
 
     .status-block {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
       min-width: 0;
     }
 
@@ -121,23 +140,23 @@
       width: 8px;
       height: 8px;
       border-radius: 50%;
-      background: #a8a29e;
-      box-shadow: 0 0 0 3px rgba(168, 162, 158, 0.16);
+      background: var(--md-outline);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-outline) 18%, transparent);
     }
 
     .status-dot[data-state="connected"] {
-      background: var(--success);
-      box-shadow: 0 0 0 3px rgba(47, 125, 79, 0.14);
+      background: var(--md-success);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-success) 20%, transparent);
     }
 
     .status-dot[data-state="connecting"] {
-      background: var(--accent);
-      box-shadow: 0 0 0 3px rgba(180, 83, 9, 0.14);
+      background: var(--md-primary);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-primary) 20%, transparent);
     }
 
     .status-dot[data-state="error"] {
-      background: var(--danger);
-      box-shadow: 0 0 0 3px rgba(180, 35, 24, 0.12);
+      background: var(--md-error);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-error) 18%, transparent);
     }
 
     .status-copy {
@@ -146,14 +165,17 @@
 
     .status-text {
       margin: 0;
-      font-size: 15px;
-      font-weight: 650;
+      color: var(--md-on-surface);
+      font-size: 16px;
+      font-weight: 500;
+      line-height: 1.5;
     }
 
     .device-name {
       margin: 2px 0 0;
-      color: var(--faint);
-      font-size: 13px;
+      color: var(--md-on-surface-variant);
+      font-size: 14px;
+      line-height: 1.4;
       word-break: break-all;
     }
 
@@ -170,112 +192,121 @@
       align-items: center;
       justify-content: center;
       min-height: 40px;
-      padding: 0 16px;
+      padding: 0 24px;
       border: 1px solid transparent;
-      border-radius: 10px;
+      border-radius: 9999px;
+      background-color: transparent;
+      color: var(--md-primary);
       font-size: 14px;
-      font-weight: 600;
-      line-height: 1;
+      font-weight: 500;
+      letter-spacing: 0.006em;
+      line-height: 1.25;
+      white-space: nowrap;
       cursor: pointer;
-      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+      transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
     }
 
     .btn:disabled {
-      opacity: 0.55;
+      opacity: 0.38;
       cursor: not-allowed;
+      box-shadow: none;
     }
 
     .btn-primary {
-      background: var(--text);
-      color: #fff;
+      background-color: var(--md-surface);
+      color: var(--md-primary);
+      box-shadow: var(--md-level1);
     }
 
     .btn-primary:hover:not(:disabled) {
-      background: #38322c;
+      background-color: color-mix(in srgb, var(--md-primary) 8%, var(--md-surface));
+    }
+
+    .btn-primary:active:not(:disabled) {
+      background-color: color-mix(in srgb, var(--md-primary) 12%, var(--md-surface));
     }
 
     .btn-secondary {
-      background: var(--surface);
-      border-color: var(--line-strong);
-      color: var(--text);
+      border-color: var(--md-outline);
+      color: var(--md-primary);
     }
 
     .btn-secondary:hover:not(:disabled) {
-      background: #f8f6f2;
+      background-color: color-mix(in srgb, var(--md-primary) 8%, transparent);
     }
 
-    .link-btn {
-      appearance: none;
-      padding: 3px 0;
-      border: none;
-      background: none;
-      color: var(--muted);
-      font-size: 13px;
-      text-decoration: underline;
-      text-underline-offset: 3px;
-      cursor: pointer;
+    .btn-text {
+      padding: 0 12px;
+      color: var(--md-primary);
     }
 
-    .link-btn:hover:not(:disabled) {
-      color: var(--text);
+    .btn-text:hover:not(:disabled) {
+      background-color: color-mix(in srgb, var(--md-primary) 8%, transparent);
     }
 
-    .link-btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
+    .btn-text:active:not(:disabled) {
+      background-color: color-mix(in srgb, var(--md-primary) 12%, transparent);
     }
 
     .notice {
-      margin: 0;
-      padding: 11px 13px;
-      border: 1px solid #f0c5c0;
-      border-radius: 10px;
-      background: #fef3f2;
-      color: #8a1c14;
+      width: 100%;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 14px 18px;
+      border-radius: 12px;
+      background-color: var(--md-error-container);
+      color: var(--md-on-error-container);
       font-size: 14px;
+      line-height: 1.5;
     }
 
     .controls {
       display: grid;
       gap: 22px;
-      padding: 18px;
+      min-width: 0;
     }
 
-    .controls[disabled] {
-      opacity: 0.56;
+    .controls > * {
+      min-width: 0;
+    }
+
+    .controls > h2 {
+      margin-bottom: 0;
     }
 
     .power-btn {
       appearance: none;
       width: 100%;
-      min-height: 54px;
-      padding: 0 18px;
-      border: 1px solid var(--line-strong);
-      border-radius: 12px;
-      background: #faf9f6;
-      color: var(--text);
+      min-height: 52px;
+      padding: 0 24px;
+      border: 1px solid var(--md-outline);
+      border-radius: 9999px;
+      background-color: transparent;
+      color: var(--md-primary);
       font-size: 15px;
-      font-weight: 650;
+      font-weight: 500;
+      letter-spacing: 0.006em;
       cursor: pointer;
       transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
     }
 
     .power-btn:hover:not(:disabled) {
-      background: #f3f0ea;
+      background-color: color-mix(in srgb, var(--md-primary) 8%, transparent);
     }
 
     .power-btn.is-on {
-      border-color: var(--accent);
-      background: var(--accent);
-      color: #fff;
+      border-color: var(--md-primary);
+      background-color: var(--md-primary);
+      color: var(--md-on-primary);
     }
 
     .power-btn.is-on:hover:not(:disabled) {
-      border-color: var(--accent-strong);
-      background: var(--accent-strong);
+      border-color: color-mix(in srgb, var(--md-on-primary) 8%, var(--md-primary));
+      background-color: color-mix(in srgb, var(--md-on-primary) 8%, var(--md-primary));
     }
 
     .power-btn:disabled {
+      opacity: 0.38;
       cursor: not-allowed;
     }
 
@@ -293,34 +324,35 @@
 
     .row-head label {
       font-size: 14px;
-      font-weight: 600;
+      font-weight: 500;
+      letter-spacing: 0.006em;
     }
 
     .row-head output {
-      color: var(--muted);
-      font-size: 13px;
+      color: var(--md-on-surface-variant);
+      font-size: 14px;
       font-variant-numeric: tabular-nums;
+    }
+
+    .controls[disabled] .row-head {
+      opacity: 0.55;
     }
 
     input[type="range"] {
       width: 100%;
       height: 24px;
       margin: 0;
-      accent-color: var(--accent);
+      accent-color: var(--md-primary);
       cursor: pointer;
-    }
-
-    input[type="range"]:disabled {
-      cursor: not-allowed;
     }
 
     input[type="color"] {
       width: 58px;
       height: 42px;
       padding: 0;
-      border: 1px solid var(--line-strong);
-      border-radius: 9px;
-      background: var(--surface);
+      border: 1px solid var(--md-outline);
+      border-radius: 8px;
+      background-color: var(--md-surface-container-lowest);
       cursor: pointer;
     }
 
@@ -338,29 +370,38 @@
       border-radius: 5px;
     }
 
-    input[type="color"]:disabled {
+    .controls[disabled] input[type="range"],
+    .controls[disabled] input[type="color"] {
+      opacity: 0.5;
       cursor: not-allowed;
     }
 
-    .notes {
-      padding: 2px 2px 0;
-    }
-
-    .notes h2 {
-      margin: 0 0 8px;
-      font-size: 14px;
-      font-weight: 650;
-    }
-
     .notes ul {
-      margin: 0;
-      padding-left: 18px;
-      color: var(--muted);
-      font-size: 13px;
+      list-style: none;
+      margin: 16px 0 0;
+      padding: 0 0 0 1.25rem;
     }
 
-    .notes li + li {
-      margin-top: 4px;
+    .notes li {
+      position: relative;
+      margin: 0 0 8px;
+      padding-left: 1rem;
+      color: var(--md-on-surface);
+      font-size: 16px;
+      line-height: 1.5;
+    }
+
+    .notes li:last-child {
+      margin-bottom: 0;
+    }
+
+    .notes li::before {
+      content: "•";
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: var(--md-primary);
+      font-weight: 700;
     }
 
     .sr-only {
@@ -375,18 +416,28 @@
       border: 0;
     }
 
-    @media (max-width: 480px) {
+    @media (max-width: 600px) {
       .page {
-        width: min(100% - 24px, 680px);
-        padding-top: 26px;
+        padding: 1rem;
       }
 
-      .panel,
-      .controls {
-        padding: 16px;
+      h1 {
+        gap: 0.75rem;
+        margin: 0.5rem 0 1rem;
+        font-size: 1.5rem;
       }
 
-      .connection {
+      .app-logo {
+        width: 56px;
+        height: 56px;
+        margin: 0;
+      }
+
+      .card {
+        padding: 1.5rem 1.25rem;
+      }
+
+      .connection-row {
         align-items: flex-start;
         flex-direction: column;
       }
@@ -405,31 +456,46 @@
 </head>
 <body>
 <main class="page">
-  <header class="intro">
-    <p class="eyebrow">RGBW · SP649E</p>
-    <h1>SP649E 灯光控制</h1>
-    <p class="lede">通过浏览器蓝牙直接连接控制器，调整开关、RGB 颜色、白光和亮度。</p>
-  </header>
+  <h1>
+    <svg class="app-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 660" role="img" aria-label="rgbw-ctrl">
+      <g transform="translate(-210.56 -223.873)">
+        <path transform="translate(-1099.391 .05)" fill="#000" stroke="#fff" d="M1712.88 322.02v-36.81h-145.76v36.81h52.8v422.47h40.16V322.02z"/>
+        <g transform="translate(-1099.391 .05)" stroke="#fff">
+          <path fill="#000" d="M1567.12 777.96v16.84h145.76v-16.84z"/>
+        </g>
+        <path transform="translate(-1099.391 .05)" fill="#000" stroke="#fff" d="m1927.89 556.18-138.26 239.5h36.18l138.25-239.5z"/>
+        <path transform="translate(-1099.391 .05)" fill="#2bd82b" d="m1825.81 284.32 138.25 239.5h-36.17l-138.26-239.5z"/>
+        <path transform="translate(-1099.391 .05)" fill="#f21443" d="m1352.11 556.18 138.26 239.5h-36.18l-138.25-239.5z"/>
+        <path transform="translate(-1099.391 .05)" fill="#29abe2" d="m1454.19 284.32-138.25 239.5h36.17l138.26-239.5z"/>
+      </g>
+    </svg>
+    <span>SP649E 灯光控制</span>
+  </h1>
 
-  <section class="panel connection" aria-label="蓝牙连接">
-    <div class="status-block">
-      <span class="status-dot" id="status-dot" data-state="neutral" aria-hidden="true"></span>
-      <div class="status-copy">
-        <p class="status-text" id="status-text" role="status">正在检查浏览器…</p>
-        <p class="device-name" id="device-name" hidden></p>
+  <section class="card" aria-labelledby="connection-title">
+    <h2 id="connection-title">连接 SP649E</h2>
+    <p class="card-text">通过浏览器蓝牙直接连接控制器，调整开关、RGB 颜色、白光和亮度。</p>
+    <div class="connection-row">
+      <div class="status-block">
+        <span class="status-dot" id="status-dot" data-state="neutral" aria-hidden="true"></span>
+        <div class="status-copy">
+          <p class="status-text" id="status-text" role="status">正在检查浏览器…</p>
+          <p class="device-name" id="device-name" hidden></p>
+        </div>
       </div>
-    </div>
-    <div class="actions">
-      <button type="button" class="btn btn-primary" id="connect-btn">连接灯</button>
-      <button type="button" class="btn btn-secondary" id="disconnect-btn" hidden>断开</button>
-      <button type="button" class="link-btn" id="show-all-btn">显示所有蓝牙设备</button>
+      <div class="actions">
+        <button type="button" class="btn btn-primary" id="connect-btn">连接灯</button>
+        <button type="button" class="btn btn-secondary" id="disconnect-btn" hidden>断开</button>
+        <button type="button" class="btn btn-text" id="show-all-btn">显示所有蓝牙设备</button>
+      </div>
     </div>
   </section>
 
   <p class="notice" id="message" role="alert" hidden></p>
 
-  <fieldset class="panel controls" id="controls" disabled>
+  <fieldset class="card controls" id="controls" disabled>
     <legend class="sr-only">灯光控制</legend>
+    <h2 id="control-title">灯光控制</h2>
 
     <button type="button" class="power-btn" id="power-btn" aria-pressed="false">灯已关闭 · 点击开灯</button>
 
@@ -458,7 +524,7 @@
     </div>
   </fieldset>
 
-  <section class="notes" aria-labelledby="notes-title">
+  <section class="card notes" aria-labelledby="notes-title">
     <h2 id="notes-title">使用说明</h2>
     <ul>
       <li>请使用 Android 或 Windows 上的 Chrome / Edge，并通过 HTTPS 或 localhost 打开本页。</li>
