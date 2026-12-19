@@ -561,6 +561,7 @@
       <li>电脑/安卓请使用 Chrome 或 Edge；iPhone/iPad 请使用 Bluefy 浏览器打开本页，iOS 26.2 及以上也可在 Safari 中安装并启用 beacio 扩展。</li>
       <li>本页必须通过 HTTPS 或 localhost 打开，局域网 HTTP 地址无法使用蓝牙。</li>
       <li>苹果设备请保持浏览器在前台、屏幕常亮，切到后台或锁屏可能导致蓝牙连接中断。</li>
+      <li>iPhone/iPad 上点击“连接灯”会列出附近所有蓝牙设备，请从中选择 SP649E；如列表为空，确认系统已允许 Bluefy 使用蓝牙。</li>
       <li>连接期间原 BanlanX App 无法同时连接；2.4G 遥控器仍可使用，但本页不会同步它的操作。</li>
       <li>关闭本页或离开蓝牙范围后控制停止；本页不包含动态效果、Alexa 和定时控制。</li>
     </ul>
@@ -630,8 +631,12 @@
     let lastSentHex = "";
     let verification = null;
 
-    const supported = window.isSecureContext
-      && typeof navigator.bluetooth?.requestDevice === "function";
+    const userAgent = navigator.userAgent || "";
+    const isIOS = /iPad|iPhone|iPod/.test(userAgent)
+      || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isBluefy = /Bluefy/i.test(userAgent);
+    const preferUnfilteredScan = isIOS || isBluefy;
+    const supported = typeof navigator.bluetooth?.requestDevice === "function";
 
     function init() {
       loadSettings();
@@ -748,7 +753,7 @@
       setControlsEnabled(false);
 
       if (!window.isSecureContext) {
-        showMessage("当前页面不是 HTTPS（或 localhost），浏览器不允许使用蓝牙。请通过 HTTPS 地址打开本页。");
+        showMessage("当前页面不是 HTTPS（或 localhost），浏览器未开放蓝牙。请改用 HTTPS 地址打开本页；iPhone/iPad 请使用 Bluefy 浏览器（iOS 26.2 及以上也可在 Safari 启用 beacio 扩展）。");
       } else {
         showMessage("当前浏览器不支持 Web Bluetooth。电脑/安卓请使用 Chrome 或 Edge；iPhone/iPad 请改用 Bluefy 浏览器（iOS 26.2 及以上也可在 Safari 启用 beacio 扩展），并通过 HTTPS 或 localhost 打开本页。");
       }
@@ -791,7 +796,10 @@
       hideDiagnostics();
       connectionState = "connecting";
       applyConnectionUi();
-      setStatus("connecting", showAll ? "正在查找蓝牙设备（扫描所有设备可能较慢）…" : "正在查找 SP649E…");
+      const scanAll = showAll || preferUnfilteredScan;
+      setStatus("connecting", scanAll
+        ? "正在查找蓝牙设备（将列出附近设备，请选择 SP649E）…"
+        : "正在查找 SP649E…");
 
       let selected = null;
       try {
@@ -799,7 +807,8 @@
           optionalServices: SERVICE_UUIDS
         };
 
-        if (showAll) {
+        // iOS/Bluefy 上带 manufacturerData 的过滤器可能匹配不到设备，直接列出全部设备。
+        if (scanAll) {
           options.acceptAllDevices = true;
         } else {
           options.filters = buildFilters();
@@ -885,6 +894,7 @@
 
         if (error?.name === "NotFoundError") {
           setStatus("neutral", "未连接");
+          showMessage("未选择设备或没有找到设备。请确认灯已上电、手机蓝牙已开启并靠近控制器；仍找不到时点击“显示所有蓝牙设备”再选择 SP649E。");
         } else {
           setStatus("error", "连接失败");
           showMessage(describeError(error));
@@ -932,7 +942,7 @@
     function describeError(error) {
       switch (error?.name) {
         case "SecurityError":
-          return "浏览器拒绝了蓝牙访问，请确认页面为 HTTPS 且已允许蓝牙权限。";
+          return "浏览器拒绝了蓝牙访问，请确认已允许蓝牙权限（iPhone：设置 → 隐私与安全性 → 蓝牙 中允许 Bluefy），并尽量通过 HTTPS 打开本页。";
         case "NetworkError":
           return "无法连接到灯，请确认灯已上电并在蓝牙范围内。";
         case "NotSupportedError":
