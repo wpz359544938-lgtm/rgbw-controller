@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>SP649E 灯光控制</title>
-
   <style>
     :root {
       color-scheme: light dark;
@@ -502,7 +501,7 @@
 
   <section class="card" aria-labelledby="connection-title">
     <h2 id="connection-title">连接 SP649E</h2>
-    <p class="card-text">通过浏览器蓝牙直接连接控制器，调整开关、RGB 颜色、白光和亮度。</p>
+    <p class="card-text">通过浏览器蓝牙直接连接控制器，调整开关、RGB 颜色、白光和亮度。支持电脑/安卓的 Chrome、Edge，以及 iPhone/iPad 上的 Bluefy 浏览器。</p>
     <div class="connection-row">
       <div class="status-block">
         <span class="status-dot" id="status-dot" data-state="neutral" aria-hidden="true"></span>
@@ -559,7 +558,9 @@
   <section class="card notes" aria-labelledby="notes-title">
     <h2 id="notes-title">使用说明</h2>
     <ul>
-      <li>请使用 Android 或 Windows 上的 Chrome / Edge，并通过 HTTPS 或 localhost 打开本页。</li>
+      <li>电脑/安卓请使用 Chrome 或 Edge；iPhone/iPad 请使用 Bluefy 浏览器打开本页，iOS 26.2 及以上也可在 Safari 中安装并启用 beacio 扩展。</li>
+      <li>本页必须通过 HTTPS 或 localhost 打开，局域网 HTTP 地址无法使用蓝牙。</li>
+      <li>苹果设备请保持浏览器在前台、屏幕常亮，切到后台或锁屏可能导致蓝牙连接中断。</li>
       <li>连接期间原 BanlanX App 无法同时连接；2.4G 遥控器仍可使用，但本页不会同步它的操作。</li>
       <li>关闭本页或离开蓝牙范围后控制停止；本页不包含动态效果、Alexa 和定时控制。</li>
     </ul>
@@ -749,7 +750,7 @@
       if (!window.isSecureContext) {
         showMessage("当前页面不是 HTTPS（或 localhost），浏览器不允许使用蓝牙。请通过 HTTPS 地址打开本页。");
       } else {
-        showMessage("当前浏览器不支持 Web Bluetooth。请使用 Android 或 Windows 上的 Chrome / Edge。");
+        showMessage("当前浏览器不支持 Web Bluetooth。电脑/安卓请使用 Chrome 或 Edge；iPhone/iPad 请改用 Bluefy 浏览器（iOS 26.2 及以上也可在 Safari 启用 beacio 扩展），并通过 HTTPS 或 localhost 打开本页。");
       }
     }
 
