@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>SP649E 灯光控制</title>
+  <title>SP648E / SP649E 灯光控制</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -49,7 +49,8 @@
     }
 
     button,
-    input {
+    input,
+    select {
       font: inherit;
     }
 
@@ -370,6 +371,21 @@
       border-radius: 5px;
     }
 
+    select {
+      width: 100%;
+      min-height: 42px;
+      padding: 0 12px;
+      border: 1px solid var(--md-outline);
+      border-radius: 8px;
+      background-color: var(--md-surface-container-lowest);
+      color: var(--md-on-surface);
+      cursor: pointer;
+    }
+
+    .model-row {
+      margin: 18px 0 0;
+    }
+
     .controls[disabled] input[type="range"],
     .controls[disabled] input[type="color"] {
       opacity: 0.5;
@@ -496,12 +512,22 @@
         <path transform="translate(-1099.391 .05)" fill="#29abe2" d="m1454.19 284.32-138.25 239.5h36.17l138.26-239.5z"/>
       </g>
     </svg>
-    <span>SP649E 灯光控制</span>
+    <span>SP648E / SP649E 灯光控制</span>
   </h1>
 
   <section class="card" aria-labelledby="connection-title">
-    <h2 id="connection-title">连接 SP649E</h2>
-    <p class="card-text">通过浏览器蓝牙直接连接控制器，调整开关、RGB 颜色、白光和亮度。支持电脑/安卓的 Chrome、Edge，以及 iPhone/iPad 上的 Bluefy 浏览器。</p>
+    <h2 id="connection-title">连接控制器</h2>
+    <p class="card-text">通过浏览器蓝牙直接连接 SP648E（RGB）或 SP649E（RGBW）控制器，调整开关、颜色、亮度，649E 还支持白光。支持电脑/安卓的 Chrome、Edge，以及 iPhone/iPad 上的 Bluefy 浏览器。</p>
+    <div class="control-row model-row">
+      <div class="row-head">
+        <label for="model">控制器型号</label>
+      </div>
+      <select id="model">
+        <option value="auto">自动识别（推荐）</option>
+        <option value="SP648E">SP648E（RGB，无白光）</option>
+        <option value="SP649E">SP649E（RGBW，含白光）</option>
+      </select>
+    </div>
     <div class="connection-row">
       <div class="status-block">
         <span class="status-dot" id="status-dot" data-state="neutral" aria-hidden="true"></span>
@@ -538,9 +564,9 @@
       <input type="color" id="color" value="#ffb46b" aria-label="RGB 颜色">
     </div>
 
-    <div class="control-row">
+    <div class="control-row" id="white-row">
       <div class="row-head">
-        <label for="white">白光</label>
+        <label for="white">白光（649E）</label>
         <output id="white-value" for="white">0%</output>
       </div>
       <input type="range" id="white" min="0" max="100" step="1" value="0">
@@ -561,7 +587,9 @@
       <li>电脑/安卓请使用 Chrome 或 Edge；iPhone/iPad 请使用 Bluefy 浏览器打开本页，iOS 26.2 及以上也可在 Safari 中安装并启用 beacio 扩展。</li>
       <li>本页必须通过 HTTPS 或 localhost 打开，局域网 HTTP 地址无法使用蓝牙。</li>
       <li>苹果设备请保持浏览器在前台、屏幕常亮，切到后台或锁屏可能导致蓝牙连接中断。</li>
-      <li>iPhone/iPad 上点击“连接灯”会列出附近所有蓝牙设备，请从中选择 SP649E；如列表为空，确认系统已允许 Bluefy 使用蓝牙。</li>
+      <li>iPhone/iPad 上点击“连接灯”会列出附近所有蓝牙设备，请从中选择 SP648E 或 SP649E；如列表为空，确认系统已允许 Bluefy 使用蓝牙。</li>
+      <li>页面会根据设备状态通知自动识别型号：SP648E 为 RGB 三通道（自动隐藏白光控制），SP649E 为 RGBW 四通道。</li>
+      <li>也可以在“控制器型号”中手动选择 SP648E 或 SP649E，手动选择会立即隐藏或显示白光控制。</li>
       <li>连接期间原 BanlanX App 无法同时连接；2.4G 遥控器仍可使用，但本页不会同步它的操作。</li>
       <li>关闭本页或离开蓝牙范围后控制停止；本页不包含动态效果、Alexa 和定时控制。</li>
     </ul>
@@ -577,20 +605,27 @@
       "0000e0ff-0000-1000-8000-00805f9b34fb"
     ];
     const CHARACTERISTIC_UUID = "0000ffe1-0000-1000-8000-00805f9b34fb";
-    const STORAGE_KEY = "sp649e-control-v1";
+    const STORAGE_KEY = "sp64xe-control-v1";
     const SEND_DELAY_MS = 60;
     const CONNECT_SETTLE_MS = 400;
     const FRAME_GAP_MS = 400;
     const VERIFY_TIMEOUT_MS = 3000;
-    // UniLED 中 SP639E_SP649E 的灯型配置键为 0x08（CFG_88，SPI RGBW），
-    // SP630E 的同类灯型码为 0x88，兼容两种上报值。
-    const SP649E_LIGHT_TYPES = [0x08, 0x88];
-    const DEFAULT_SETTINGS = {color: "#ffb46b", white: 0, brightness: 80};
+    // UniLED 灯型配置：
+    // SP638E_SP648E: {0x06: CFG_86()}（SPI RGB，兼容 0x86）
+    // SP639E_SP649E: {0x08: CFG_88()}（SPI RGBW，兼容 0x88）
+    const MODEL_BY_LIGHT_TYPE = {
+      0x06: {model: "SP648E", rgbw: false},
+      0x86: {model: "SP648E", rgbw: false},
+      0x08: {model: "SP649E", rgbw: true},
+      0x88: {model: "SP649E", rgbw: true}
+    };
+    const DEFAULT_SETTINGS = {color: "#ffb46b", white: 0, brightness: 80, model: "auto"};
 
     const el = {
       statusDot: document.getElementById("status-dot"),
       statusText: document.getElementById("status-text"),
       deviceName: document.getElementById("device-name"),
+      model: document.getElementById("model"),
       connectBtn: document.getElementById("connect-btn"),
       disconnectBtn: document.getElementById("disconnect-btn"),
       showAllBtn: document.getElementById("show-all-btn"),
@@ -602,6 +637,7 @@
       color: document.getElementById("color"),
       colorValue: document.getElementById("color-value"),
       white: document.getElementById("white"),
+      whiteRow: document.getElementById("white-row"),
       whiteValue: document.getElementById("white-value"),
       brightness: document.getElementById("brightness"),
       brightnessValue: document.getElementById("brightness-value")
@@ -627,6 +663,8 @@
     let deviceMode = null;
     let devicePower = null;
     let deviceLightType = null;
+    let deviceModel = null;
+    let deviceRgbw = true;
     let lastStatusInfo = null;
     let lastSentHex = "";
     let verification = null;
@@ -642,6 +680,7 @@
       loadSettings();
       renderReadouts();
       renderPower();
+      syncModelFromChoice();
       bindEvents();
 
       if (!supported) {
@@ -666,6 +705,13 @@
       el.color.addEventListener("input", onSettingInput);
       el.white.addEventListener("input", onSettingInput);
       el.brightness.addEventListener("input", onSettingInput);
+      el.model.addEventListener("change", onModelChange);
+    }
+
+    function onModelChange() {
+      saveSettings();
+      syncModelFromChoice();
+      updateDiagnostics();
     }
 
     function onSettingInput() {
@@ -691,6 +737,9 @@
       el.color.value = color;
       el.white.value = String(clampPercent(saved?.white, DEFAULT_SETTINGS.white));
       el.brightness.value = String(clampPercent(saved?.brightness, DEFAULT_SETTINGS.brightness));
+      el.model.value = ["auto", "SP648E", "SP649E"].includes(saved?.model)
+        ? saved.model
+        : DEFAULT_SETTINGS.model;
     }
 
     function saveSettings() {
@@ -698,7 +747,8 @@
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
           color: el.color.value,
           white: Number(el.white.value),
-          brightness: Number(el.brightness.value)
+          brightness: Number(el.brightness.value),
+          model: el.model.value
         }));
       } catch (_) {
         // 隐私模式下 localStorage 可能不可用，不影响控制。
@@ -774,7 +824,14 @@
 
     function buildFilters() {
       return [
+        {namePrefix: "SP648E"},
         {namePrefix: "SP649E"},
+        {
+          manufacturerData: [{
+            companyIdentifier: 0x5053,
+            dataPrefix: new Uint8Array([0x33, 0x10])
+          }]
+        },
         {
           manufacturerData: [{
             companyIdentifier: 0x5053,
@@ -798,8 +855,8 @@
       applyConnectionUi();
       const scanAll = showAll || preferUnfilteredScan;
       setStatus("connecting", scanAll
-        ? "正在查找蓝牙设备（将列出附近设备，请选择 SP649E）…"
-        : "正在查找 SP649E…");
+        ? "正在查找蓝牙设备（将列出附近设备，请选择 SP648E 或 SP649E）…"
+        : "正在查找 SP648E / SP649E…");
 
       let selected = null;
       try {
@@ -823,7 +880,7 @@
         const mode = detectWriteMode(controlCharacteristic);
 
         if (!mode) {
-          throw new Error("该设备的控制特征不支持写入，可能不是 SP649E。");
+          throw new Error("该设备的控制特征不支持写入，可能不是 SP648E / SP649E。");
         }
 
         activeDevice = selected;
@@ -834,11 +891,11 @@
         const epoch = connectionEpoch;
         resetLinkTracking();
         activeDevice.addEventListener("gattserverdisconnected", onGattDisconnected);
-        el.deviceName.textContent = activeDevice.name || "SP649E";
+        el.deviceName.textContent = activeDevice.name || "控制器";
         el.deviceName.hidden = false;
 
         setStatus("connecting", "正在验证设备…");
-        const result = await verifySp649e(epoch);
+        const result = await verifyController(epoch);
         if (epoch !== connectionEpoch) return;
 
         verification = result;
@@ -846,8 +903,25 @@
         if (result.status === "mismatch") {
           const lightType = formatHexByte(result.lightType);
           closeConnection("error",
-            `已连接到其他型号的设备（灯型 0x${lightType}，不是 SP649E），请重新选择。`);
+            `已连接到其他型号的设备（灯型 0x${lightType}，不是 SP648E / SP649E），请重新选择。`);
           return;
+        }
+
+        if (selectedModelChoice() === "auto") {
+          if (result.model) {
+            applyModel(result.model, result.rgbw);
+          } else {
+            const inferred = modelFromName(activeDevice.name);
+            if (inferred) applyModel(inferred.model, inferred.rgbw);
+          }
+        } else {
+          syncModelFromChoice();
+        }
+        if (deviceModel) {
+          const name = activeDevice.name || "";
+          el.deviceName.textContent = name.toUpperCase().includes(deviceModel)
+            ? name
+            : `${deviceModel}${name ? ` · ${name}` : ""}`;
         }
 
         connectionState = "connected";
@@ -861,9 +935,9 @@
         } else {
           setStatus("error", "已连接（未确认设备）");
           if (result.status === "unsupported") {
-            showMessage("已连接，但该设备不支持状态通知，无法确认是否为 SP649E；如果按钮无效，请断开后重新选择设备。");
+            showMessage("已连接，但该设备不支持状态通知，无法确认是否为 SP648E / SP649E；如果按钮无效，请断开后重新选择设备。");
           } else {
-            showMessage("已连接，但设备没有返回 SP649E 状态响应，可能连错了设备；如果按钮无效，请断开后重新选择。");
+            showMessage("已连接，但设备没有返回 SP648E / SP649E 状态响应，可能连错了设备；如果按钮无效，请断开后重新选择。");
           }
         }
 
@@ -894,7 +968,7 @@
 
         if (error?.name === "NotFoundError") {
           setStatus("neutral", "未连接");
-          showMessage("未选择设备或没有找到设备。请确认灯已上电、手机蓝牙已开启并靠近控制器；仍找不到时点击“显示所有蓝牙设备”再选择 SP649E。");
+          showMessage("未选择设备或没有找到设备。请确认灯已上电、手机蓝牙已开启并靠近控制器；仍找不到时点击“显示所有蓝牙设备”再选择 SP648E 或 SP649E。");
         } else {
           setStatus("error", "连接失败");
           showMessage(describeError(error));
@@ -910,14 +984,14 @@
           // 尝试下一个服务 UUID。
         }
       }
-      throw new Error("未找到 SP649E 控制服务，请确认选择的是正确的控制器。");
+      throw new Error("未找到 SP648E / SP649E 控制服务，请确认选择的是正确的控制器。");
     }
 
     async function findCharacteristic(service) {
       try {
         return await service.getCharacteristic(CHARACTERISTIC_UUID);
       } catch (_) {
-        throw new Error("未找到 SP649E 控制特征，请确认选择的是正确的控制器。");
+        throw new Error("未找到 SP648E / SP649E 控制特征，请确认选择的是正确的控制器。");
       }
     }
 
@@ -952,6 +1026,35 @@
       }
     }
 
+    function modelFromName(name) {
+      const text = String(name || "");
+      if (/SP648E|SP638E/i.test(text)) return {model: "SP648E", rgbw: false};
+      if (/SP649E|SP639E/i.test(text)) return {model: "SP649E", rgbw: true};
+      return null;
+    }
+
+    function selectedModelChoice() {
+      const value = el.model?.value;
+      return value === "SP648E" || value === "SP649E" ? value : "auto";
+    }
+
+    function syncModelFromChoice() {
+      const choice = selectedModelChoice();
+      if (choice === "auto") {
+        const info = deviceLightType === null ? null : MODEL_BY_LIGHT_TYPE[deviceLightType];
+        if (info) applyModel(info.model, info.rgbw);
+        else applyModel(null, true);
+      } else {
+        applyModel(choice, choice === "SP649E");
+      }
+    }
+
+    function applyModel(model, rgbw) {
+      deviceModel = model || null;
+      deviceRgbw = rgbw !== false;
+      el.whiteRow.hidden = !deviceRgbw;
+    }
+
     function resetLinkTracking() {
       notificationsEnabled = false;
       rxBuffer = [];
@@ -959,17 +1062,20 @@
       deviceMode = null;
       devicePower = null;
       deviceLightType = null;
+      syncModelFromChoice();
       lastStatusInfo = null;
       lastSentHex = "";
       verification = null;
     }
 
-    async function verifySp649e(epoch) {
+    async function verifyController(epoch) {
       const result = {
         status: "unverified",
         notify: false,
         gotStatus: false,
         lightType: null,
+        model: null,
+        rgbw: null,
         error: null
       };
 
@@ -1020,9 +1126,12 @@
 
       const received = await statusPromise;
       if (received) {
+        const info = MODEL_BY_LIGHT_TYPE[deviceLightType] || null;
         result.gotStatus = true;
         result.lightType = deviceLightType;
-        result.status = SP649E_LIGHT_TYPES.includes(deviceLightType) ? "verified" : "mismatch";
+        result.model = info ? info.model : null;
+        result.rgbw = info ? info.rgbw : null;
+        result.status = info ? "verified" : "mismatch";
       } else {
         result.status = "unverified";
       }
@@ -1090,8 +1199,12 @@
       deviceLightType = packet[19];
       devicePower = packet[29] > 0;
       deviceMode = packet[32];
+      const info = MODEL_BY_LIGHT_TYPE[deviceLightType] || null;
+      if (info && selectedModelChoice() === "auto") applyModel(info.model, info.rgbw);
       lastStatusInfo = {
         lightType: deviceLightType,
+        model: deviceModel,
+        detectedModel: info ? info.model : null,
         mode: deviceMode,
         power: devicePower
       };
@@ -1178,6 +1291,7 @@
       const properties = characteristic?.properties || {};
       const lines = [
         `设备名称: ${activeDevice.name || "(未知)"}`,
+        `识别型号: ${deviceModel ? `${deviceModel}（${deviceRgbw ? "RGBW" : "RGB"}）` : "待状态确认"}`,
         `设备标识: ${activeDevice.id || "-"}`,
         `服务/特征: ${activeServiceUuid || "-"} / ${CHARACTERISTIC_UUID}`,
         `写入方式: ${writeMode || "-"} (write=${Boolean(properties.write)}, writeWithoutResponse=${Boolean(properties.writeWithoutResponse)}, notify=${Boolean(properties.notify)})`,
@@ -1186,7 +1300,7 @@
 
       if (verification) {
         if (verification.status === "verified") {
-          lines.push(`设备验证: 通过 (灯型 0x${formatHexByte(deviceLightType)})`);
+          lines.push(`设备验证: 通过 (${verification.model || "SP648E / SP649E"}，灯型 0x${formatHexByte(deviceLightType)})`);
         } else if (verification.status === "mismatch") {
           lines.push(`设备验证: 型号不符 (灯型 0x${formatHexByte(deviceLightType)})`);
         } else if (verification.status === "unsupported") {
@@ -1198,7 +1312,10 @@
       }
 
       if (lastStatusInfo) {
-        lines.push(`最近状态: 灯型 0x${formatHexByte(lastStatusInfo.lightType)}，模式 0x${formatHexByte(lastStatusInfo.mode)}，电源 ${lastStatusInfo.power ? "开" : "关"}`);
+        lines.push(`最近状态: ${lastStatusInfo.model ? `${lastStatusInfo.model}，` : ""}灯型 0x${formatHexByte(lastStatusInfo.lightType)}，模式 0x${formatHexByte(lastStatusInfo.mode)}，电源 ${lastStatusInfo.power ? "开" : "关"}`);
+        if (lastStatusInfo.detectedModel && lastStatusInfo.model && lastStatusInfo.detectedModel !== lastStatusInfo.model) {
+          lines.push(`注意: 设备状态上报为 ${lastStatusInfo.detectedModel}，当前“控制器型号”手动选项为 ${lastStatusInfo.model}`);
+        }
       }
 
       if (lastSentHex) {
@@ -1274,7 +1391,10 @@
       }
 
       plan.frames.push(frame(0x52, [state.r, state.g, state.b, 0xff]));
-      plan.frames.push(frame(0x51, [0x01, state.w]));
+      // SP648E 只有 RGB 三通道，不发送白光命令。
+      if (deviceRgbw) {
+        plan.frames.push(frame(0x51, [0x01, state.w]));
+      }
 
       return plan;
     }
