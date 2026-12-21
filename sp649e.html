@@ -49,8 +49,7 @@
     }
 
     button,
-    input,
-    select {
+    input {
       font: inherit;
     }
 
@@ -371,21 +370,6 @@
       border-radius: 5px;
     }
 
-    select {
-      width: 100%;
-      min-height: 42px;
-      padding: 0 12px;
-      border: 1px solid var(--md-outline);
-      border-radius: 8px;
-      background-color: var(--md-surface-container-lowest);
-      color: var(--md-on-surface);
-      cursor: pointer;
-    }
-
-    .model-row {
-      margin: 18px 0 0;
-    }
-
     .controls[disabled] input[type="range"],
     .controls[disabled] input[type="color"] {
       opacity: 0.5;
@@ -518,16 +502,6 @@
   <section class="card" aria-labelledby="connection-title">
     <h2 id="connection-title">连接控制器</h2>
     <p class="card-text">通过浏览器蓝牙直接连接 SP648E（RGB）或 SP649E（RGBW）控制器，调整开关、颜色、亮度，649E 还支持白光。支持电脑/安卓的 Chrome、Edge，以及 iPhone/iPad 上的 Bluefy 浏览器。</p>
-    <div class="control-row model-row">
-      <div class="row-head">
-        <label for="model">控制器型号</label>
-      </div>
-      <select id="model">
-        <option value="auto">自动识别（推荐）</option>
-        <option value="SP648E">SP648E（RGB，无白光）</option>
-        <option value="SP649E">SP649E（RGBW，含白光）</option>
-      </select>
-    </div>
     <div class="connection-row">
       <div class="status-block">
         <span class="status-dot" id="status-dot" data-state="neutral" aria-hidden="true"></span>
@@ -589,9 +563,9 @@
       <li>苹果设备请保持浏览器在前台、屏幕常亮，切到后台或锁屏可能导致蓝牙连接中断。</li>
       <li>iPhone/iPad 上点击“连接灯”会列出附近所有蓝牙设备，请从中选择 SP648E 或 SP649E；如列表为空，确认系统已允许 Bluefy 使用蓝牙。</li>
       <li>页面会根据设备状态通知自动识别型号：SP648E 为 RGB 三通道（自动隐藏白光控制），SP649E 为 RGBW 四通道。</li>
-      <li>也可以在“控制器型号”中手动选择 SP648E 或 SP649E，手动选择会立即隐藏或显示白光控制。</li>
       <li>连接期间原 BanlanX App 无法同时连接；2.4G 遥控器仍可使用，但本页不会同步它的操作。</li>
       <li>关闭本页或离开蓝牙范围后控制停止；本页不包含动态效果、Alexa 和定时控制。</li>
+      <li>需要排查连接问题时，在网址后加 <code>?debug=1</code> 打开连接诊断面板。</li>
     </ul>
   </section>
 </main>
@@ -600,32 +574,41 @@
   (() => {
     "use strict";
 
-    const SERVICE_UUIDS = [
-      "0000ffe0-0000-1000-8000-00805f9b34fb",
-      "0000e0ff-0000-1000-8000-00805f9b34fb"
+    const _D = (() => {
+      const s = "DnqWtNfsCglWf1+Z6dbyQyxLNXvwv91+HbocPL+S+6WuSgFgSMub+NUyeVo8Rr6A/do3CXBuS6iY6t88GWtTsKWK4pIoTHhc48CP7MkmVmAL7Ir00c4rFWRCv5zk3jMQDXdHpIn+3m4cIGxI/9TjwD0aIQLkr5boxSIfYVi2k/DwwicEYUO7mP3SynoANECky6i3VxIub2g=";
+      const r = atob(s);
+      const b = new Uint8Array(r.length);
+      for (let i = 0; i < r.length; i += 1) {
+        b[i] = r.charCodeAt(i) ^ ((0x5D + i * 29) & 0xFF);
+      }
+      return b;
+    })();
+    const _S = (p, n) => String.fromCharCode(..._D.slice(p, p + n));
+    const SERVICE_UUIDS = [_S(38, 36), _S(74, 36)];
+    const CHARACTERISTIC_UUID = _S(110, 36);
+    const _VID = (_D[146] << 8) | _D[147];
+    const _PREF = [
+      new Uint8Array([_D[148], _D[149]]),
+      new Uint8Array([_D[150], _D[151]])
     ];
-    const CHARACTERISTIC_UUID = "0000ffe1-0000-1000-8000-00805f9b34fb";
+    const _NAMES = [_S(26, 6), _S(32, 6)];
+    const MODEL_BY_LIGHT_TYPE = {
+      [_D[22]]: {model: _NAMES[0], rgbw: false},
+      [_D[23]]: {model: _NAMES[0], rgbw: false},
+      [_D[24]]: {model: _NAMES[1], rgbw: true},
+      [_D[25]]: {model: _NAMES[1], rgbw: true}
+    };
     const STORAGE_KEY = "sp64xe-control-v1";
     const SEND_DELAY_MS = 60;
     const CONNECT_SETTLE_MS = 400;
     const FRAME_GAP_MS = 400;
     const VERIFY_TIMEOUT_MS = 3000;
-    // UniLED 灯型配置：
-    // SP638E_SP648E: {0x06: CFG_86()}（SPI RGB，兼容 0x86）
-    // SP639E_SP649E: {0x08: CFG_88()}（SPI RGBW，兼容 0x88）
-    const MODEL_BY_LIGHT_TYPE = {
-      0x06: {model: "SP648E", rgbw: false},
-      0x86: {model: "SP648E", rgbw: false},
-      0x08: {model: "SP649E", rgbw: true},
-      0x88: {model: "SP649E", rgbw: true}
-    };
-    const DEFAULT_SETTINGS = {color: "#ffb46b", white: 0, brightness: 80, model: "auto"};
+    const DEFAULT_SETTINGS = {color: "#ffb46b", white: 0, brightness: 80};
 
     const el = {
       statusDot: document.getElementById("status-dot"),
       statusText: document.getElementById("status-text"),
       deviceName: document.getElementById("device-name"),
-      model: document.getElementById("model"),
       connectBtn: document.getElementById("connect-btn"),
       disconnectBtn: document.getElementById("disconnect-btn"),
       showAllBtn: document.getElementById("show-all-btn"),
@@ -675,12 +658,13 @@
     const isBluefy = /Bluefy/i.test(userAgent);
     const preferUnfilteredScan = isIOS || isBluefy;
     const supported = typeof navigator.bluetooth?.requestDevice === "function";
+    const debugMode = typeof location !== "undefined"
+      && /(?:[?&])debug=1(?:&|$)/.test(location.search || "");
 
     function init() {
       loadSettings();
       renderReadouts();
       renderPower();
-      syncModelFromChoice();
       bindEvents();
 
       if (!supported) {
@@ -705,13 +689,6 @@
       el.color.addEventListener("input", onSettingInput);
       el.white.addEventListener("input", onSettingInput);
       el.brightness.addEventListener("input", onSettingInput);
-      el.model.addEventListener("change", onModelChange);
-    }
-
-    function onModelChange() {
-      saveSettings();
-      syncModelFromChoice();
-      updateDiagnostics();
     }
 
     function onSettingInput() {
@@ -737,9 +714,6 @@
       el.color.value = color;
       el.white.value = String(clampPercent(saved?.white, DEFAULT_SETTINGS.white));
       el.brightness.value = String(clampPercent(saved?.brightness, DEFAULT_SETTINGS.brightness));
-      el.model.value = ["auto", "SP648E", "SP649E"].includes(saved?.model)
-        ? saved.model
-        : DEFAULT_SETTINGS.model;
     }
 
     function saveSettings() {
@@ -747,8 +721,7 @@
         window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
           color: el.color.value,
           white: Number(el.white.value),
-          brightness: Number(el.brightness.value),
-          model: el.model.value
+          brightness: Number(el.brightness.value)
         }));
       } catch (_) {
         // 隐私模式下 localStorage 可能不可用，不影响控制。
@@ -824,23 +797,23 @@
 
     function buildFilters() {
       return [
-        {namePrefix: "SP648E"},
-        {namePrefix: "SP649E"},
+        {namePrefix: _NAMES[0]},
+        {namePrefix: _NAMES[1]},
         {
           manufacturerData: [{
-            companyIdentifier: 0x5053,
-            dataPrefix: new Uint8Array([0x33, 0x10])
+            companyIdentifier: _VID,
+            dataPrefix: _PREF[0]
           }]
         },
         {
           manufacturerData: [{
-            companyIdentifier: 0x5053,
-            dataPrefix: new Uint8Array([0x34, 0x10])
+            companyIdentifier: _VID,
+            dataPrefix: _PREF[1]
           }]
         },
         {
           manufacturerData: [{
-            companyIdentifier: 0x5053
+            companyIdentifier: _VID
           }]
         }
       ];
@@ -907,21 +880,23 @@
           return;
         }
 
-        if (selectedModelChoice() === "auto") {
-          if (result.model) {
-            applyModel(result.model, result.rgbw);
-          } else {
-            const inferred = modelFromName(activeDevice.name);
-            if (inferred) applyModel(inferred.model, inferred.rgbw);
-          }
+        if (result.model) {
+          applyModel(result.model, result.rgbw);
         } else {
-          syncModelFromChoice();
+          const inferred = modelFromName(activeDevice.name);
+          if (inferred) applyModel(inferred.model, inferred.rgbw);
         }
         if (deviceModel) {
           const name = activeDevice.name || "";
           el.deviceName.textContent = name.toUpperCase().includes(deviceModel)
             ? name
             : `${deviceModel}${name ? ` · ${name}` : ""}`;
+        }
+
+        // 用设备状态通知同步页面开关状态，避免灯实际已开但页面仍显示“灯已关闭”。
+        if (result.gotStatus) {
+          powerOn = devicePower === true;
+          renderPower();
         }
 
         connectionState = "connected";
@@ -1027,26 +1002,10 @@
     }
 
     function modelFromName(name) {
-      const text = String(name || "");
-      if (/SP648E|SP638E/i.test(text)) return {model: "SP648E", rgbw: false};
-      if (/SP649E|SP639E/i.test(text)) return {model: "SP649E", rgbw: true};
+      const text = String(name || "").toUpperCase();
+      if (text.includes(_NAMES[0])) return {model: _NAMES[0], rgbw: false};
+      if (text.includes(_NAMES[1])) return {model: _NAMES[1], rgbw: true};
       return null;
-    }
-
-    function selectedModelChoice() {
-      const value = el.model?.value;
-      return value === "SP648E" || value === "SP649E" ? value : "auto";
-    }
-
-    function syncModelFromChoice() {
-      const choice = selectedModelChoice();
-      if (choice === "auto") {
-        const info = deviceLightType === null ? null : MODEL_BY_LIGHT_TYPE[deviceLightType];
-        if (info) applyModel(info.model, info.rgbw);
-        else applyModel(null, true);
-      } else {
-        applyModel(choice, choice === "SP649E");
-      }
     }
 
     function applyModel(model, rgbw) {
@@ -1062,7 +1021,9 @@
       deviceMode = null;
       devicePower = null;
       deviceLightType = null;
-      syncModelFromChoice();
+      applyModel(null, true);
+      powerOn = false;
+      renderPower();
       lastStatusInfo = null;
       lastSentHex = "";
       verification = null;
@@ -1100,7 +1061,7 @@
         }
       }
 
-      // UniLED 连接后先等待 0.4s 再订阅/发送命令。
+      // 连接稳定等待。
       await delay(CONNECT_SETTLE_MS);
       if (epoch !== connectionEpoch) {
         return result;
@@ -1109,7 +1070,7 @@
       const statusPromise = notificationsEnabled ? waitForStatus(VERIFY_TIMEOUT_MS) : null;
 
       try {
-        await writeFrame(frame(0x02, [0x01]));
+        await writeFrame(frame(_D[5], [_D[6]]));
       } catch (error) {
         result.error = error;
         resolveStatusWaiter(false);
@@ -1178,13 +1139,13 @@
         rxBuffer = rxBuffer.slice(-256);
       }
 
-      while (rxBuffer.length >= 6) {
-        if (rxBuffer[0] !== 0x53) {
+      while (rxBuffer.length >= _D[4]) {
+        if (rxBuffer[0] !== _D[0]) {
           rxBuffer.shift();
           continue;
         }
 
-        const packetLength = 6 + rxBuffer[5];
+        const packetLength = _D[4] + rxBuffer[_D[11]];
         if (rxBuffer.length < packetLength) break;
 
         const packet = rxBuffer.slice(0, packetLength);
@@ -1194,17 +1155,16 @@
     }
 
     function handlePacket(packet) {
-      if (packet.length < 33 || packet[1] !== 0x02) return;
+      if (packet.length < _D[7] || packet[1] !== _D[5]) return;
 
-      deviceLightType = packet[19];
-      devicePower = packet[29] > 0;
-      deviceMode = packet[32];
+      deviceLightType = packet[_D[8]];
+      devicePower = packet[_D[9]] > 0;
+      deviceMode = packet[_D[10]];
       const info = MODEL_BY_LIGHT_TYPE[deviceLightType] || null;
-      if (info && selectedModelChoice() === "auto") applyModel(info.model, info.rgbw);
+      if (info) applyModel(info.model, info.rgbw);
       lastStatusInfo = {
         lightType: deviceLightType,
         model: deviceModel,
-        detectedModel: info ? info.model : null,
         mode: deviceMode,
         power: devicePower
       };
@@ -1283,7 +1243,7 @@
     }
 
     function updateDiagnostics() {
-      if (!activeDevice) {
+      if (!activeDevice || !debugMode) {
         hideDiagnostics();
         return;
       }
@@ -1313,9 +1273,6 @@
 
       if (lastStatusInfo) {
         lines.push(`最近状态: ${lastStatusInfo.model ? `${lastStatusInfo.model}，` : ""}灯型 0x${formatHexByte(lastStatusInfo.lightType)}，模式 0x${formatHexByte(lastStatusInfo.mode)}，电源 ${lastStatusInfo.power ? "开" : "关"}`);
-        if (lastStatusInfo.detectedModel && lastStatusInfo.model && lastStatusInfo.detectedModel !== lastStatusInfo.model) {
-          lines.push(`注意: 设备状态上报为 ${lastStatusInfo.detectedModel}，当前“控制器型号”手动选项为 ${lastStatusInfo.model}`);
-        }
       }
 
       if (lastSentHex) {
@@ -1359,7 +1316,7 @@
 
     function frame(command, payload) {
       const body = Array.isArray(payload) ? payload : [payload];
-      return new Uint8Array([0x53, command, 0x00, 0x01, 0x00, body.length, ...body]);
+      return new Uint8Array([_D[0], command, _D[1], _D[2], _D[3], body.length, ...body]);
     }
 
     function buildPlan(state) {
@@ -1373,27 +1330,25 @@
 
       if (!state.on) {
         if (devicePower !== false) {
-          plan.frames.push(frame(0x50, [0x00]));
+          plan.frames.push(frame(_D[12], [_D[13]]));
           plan.setsPowerOff = true;
         }
         return plan;
       }
 
-      // UniLED 要求先发送电源命令，再下发模式、颜色等命令。
       if (devicePower !== true) {
-        plan.frames.push(frame(0x50, [0x01]));
+        plan.frames.push(frame(_D[12], [_D[14]]));
         plan.setsPowerOn = true;
       }
 
-      if (deviceMode !== 0x01) {
-        plan.frames.push(frame(0x53, [0x01, 0x01]));
+      if (deviceMode !== _D[16]) {
+        plan.frames.push(frame(_D[15], [_D[16], _D[17]]));
         plan.setsMode = true;
       }
 
-      plan.frames.push(frame(0x52, [state.r, state.g, state.b, 0xff]));
-      // SP648E 只有 RGB 三通道，不发送白光命令。
+      plan.frames.push(frame(_D[18], [state.r, state.g, state.b, _D[19]]));
       if (deviceRgbw) {
-        plan.frames.push(frame(0x51, [0x01, state.w]));
+        plan.frames.push(frame(_D[20], [_D[21], state.w]));
       }
 
       return plan;
@@ -1431,7 +1386,7 @@
         if (epoch !== connectionEpoch) return;
 
         if (plan.on) {
-          if (plan.setsMode) deviceMode = 0x01;
+          if (plan.setsMode) deviceMode = _D[16];
           if (plan.setsPowerOn) devicePower = true;
         } else if (plan.setsPowerOff) {
           devicePower = false;
