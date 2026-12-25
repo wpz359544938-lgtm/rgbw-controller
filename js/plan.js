@@ -74,6 +74,9 @@ export function createDeviceState() {
     onoffPixels: null,
     onPower: null,
     coexistence: null,
+    staticR: null,
+    staticG: null,
+    staticB: null,
     colorR: null,
     colorG: null,
     colorB: null

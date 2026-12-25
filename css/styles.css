@@ -506,6 +506,18 @@ input[type="color"]::-moz-color-swatch {
   word-break: break-all;
 }
 
+.diagnostics-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.diagnostics-actions .btn {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

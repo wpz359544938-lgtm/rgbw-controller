@@ -40,6 +40,9 @@ const STATUS_OFFSETS = {
   sensitivity: _D[181],
   coexistence: _D[182],
   onPower: _D[183],
+  staticR: 37,
+  staticG: 38,
+  staticB: 39,
   colorR: _D[187],
   colorG: _D[188],
   colorB: _D[189]
@@ -177,6 +180,9 @@ export function parseStatusPacket(packet) {
   assignBool("coexistence", STATUS_OFFSETS.coexistence);
   assignByte("sensitivity", STATUS_OFFSETS.sensitivity);
   assignByte("audioInput", STATUS_OFFSETS.audioInput);
+  assignByte("staticR", STATUS_OFFSETS.staticR);
+  assignByte("staticG", STATUS_OFFSETS.staticG);
+  assignByte("staticB", STATUS_OFFSETS.staticB);
   assignByte("colorR", STATUS_OFFSETS.colorR);
   assignByte("colorG", STATUS_OFFSETS.colorG);
   assignByte("colorB", STATUS_OFFSETS.colorB);

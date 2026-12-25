@@ -43,6 +43,7 @@ export class ControlPanel {
     this.statusVars = null;
     this.messageKey = null;
     this.messageVars = null;
+    this.copyFeedbackTimer = null;
 
     this.i18n.applyDocument(this.document);
     this.el = this.queryElements();
@@ -67,6 +68,7 @@ export class ControlPanel {
       message: byId("message"),
       diagnostics: byId("diagnostics"),
       diagnosticsText: byId("diagnostics-text"),
+      diagnosticsCopy: byId("diag-copy-btn"),
       powerBtn: byId("power-btn"),
       mode: byId("mode"),
       dynamicWhiteOption: byId("dynamic-white-option"),
@@ -138,6 +140,7 @@ export class ControlPanel {
     el.disconnectBtn.addEventListener("click", () => this.handlers.onDisconnect?.());
     el.powerBtn.addEventListener("click", () => this.onPowerToggle());
     el.language.addEventListener("change", () => this.handlers.onLanguageChange?.(el.language.value));
+    el.diagnosticsCopy?.addEventListener("click", () => this.copyDiagnostics());
 
     el.color.addEventListener("input", () => this.onSettingInput());
     el.white.addEventListener("input", () => this.onSettingInput());
@@ -516,6 +519,50 @@ export class ControlPanel {
     this.el.diagnostics.hidden = true;
     this.el.diagnostics.open = false;
     this.el.diagnosticsText.textContent = "";
+  }
+
+  async copyDiagnostics() {
+    const text = this.el.diagnosticsText.textContent;
+    if (!text) return;
+    let ok = false;
+    try {
+      if (globalThis.navigator?.clipboard?.writeText) {
+        await globalThis.navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch (_) {
+      ok = false;
+    }
+    if (!ok) ok = this.legacyCopy(text);
+    this.setCopyFeedback(ok ? "diag.copied" : "diag.copyFailed");
+  }
+
+  legacyCopy(text) {
+    try {
+      const area = this.document.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.style.position = "fixed";
+      area.style.top = "-1000px";
+      area.style.opacity = "0";
+      this.document.body.append(area);
+      area.select();
+      const ok = this.document.execCommand("copy");
+      area.remove();
+      return Boolean(ok);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  setCopyFeedback(key) {
+    const button = this.el.diagnosticsCopy;
+    if (!button) return;
+    button.textContent = this.i18n.t(key);
+    clearTimeout(this.copyFeedbackTimer);
+    this.copyFeedbackTimer = setTimeout(() => {
+      button.textContent = this.i18n.t("diag.copy");
+    }, 1500);
   }
 
   setDebugToolsVisible(visible) {

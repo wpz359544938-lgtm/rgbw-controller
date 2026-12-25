@@ -4,6 +4,7 @@
 import {
   CONNECT_SETTLE_MS,
   DISCONNECT_FLUSH_TIMEOUT_MS,
+  EVENT_LOG_LIMIT,
   FRAME_GAP_MS,
   SEND_DELAY_MS,
   VERIFY_TIMEOUT_MS
@@ -23,6 +24,41 @@ import { createI18n, DEFAULT_LANGUAGE } from "./i18n.js";
 import { buildChannelTestPlan, buildForceStaticPlan, buildPlan, createDeviceState } from "./plan.js";
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// 事件日志里跟踪的关键状态字段，RGB 三个通道合并成一组显示。
+const LOG_STATE_GROUPS = [
+  {field: "power"},
+  {field: "mode"},
+  {field: "effect"},
+  {field: "colorLevel"},
+  {field: "whiteLevel"},
+  {field: "staticRgb", fields: ["staticR", "staticG", "staticB"]},
+  {field: "liveRgb", fields: ["colorR", "colorG", "colorB"]},
+  {field: "coexistence"},
+  {field: "onPower"},
+  {field: "onoffEffect"}
+];
+
+function collectStateChanges(previous, patch) {
+  const has = (key) => Object.prototype.hasOwnProperty.call(patch, key);
+  const changes = [];
+  for (const group of LOG_STATE_GROUPS) {
+    if (group.fields) {
+      if (!group.fields.some(has)) continue;
+      const from = group.fields.map((field) => previous[field]);
+      const to = group.fields.map((field) => (has(field) ? patch[field] : previous[field]));
+      if (from.some((value, index) => value !== to[index])) {
+        changes.push({field: group.field, from, to});
+      }
+      continue;
+    }
+    if (!has(group.field)) continue;
+    if (patch[group.field] !== previous[group.field]) {
+      changes.push({field: group.field, from: previous[group.field], to: patch[group.field]});
+    }
+  }
+  return changes;
+}
 
 function modelFromName(name) {
   const text = String(name || "").toUpperCase();
@@ -49,6 +85,9 @@ export class BleController {
     this.verification = null;
     this.lastSentHex = "";
     this.debugTest = null;
+    this.eventLog = [];
+    this.disconnectInfo = null;
+    this.connectionSnapshot = null;
 
     this.revision = 0;
     this.sentRevision = 0;
@@ -80,6 +119,9 @@ export class BleController {
 
     this.view.clearMessage();
     this.view.hideDiagnostics();
+    this.eventLog = [];
+    this.disconnectInfo = null;
+    this.connectionSnapshot = null;
     this.connectionState = "connecting";
     this.view.setConnectionState("connecting");
     const scanAll = Boolean(showAll) || this.link.preferUnfilteredScan;
@@ -106,6 +148,14 @@ export class BleController {
 
       if (result.status === "mismatch") {
         const lightType = formatHexByte(result.lightType);
+        this.logEvent("connect", {
+          name: this.link.deviceName || "",
+          id: this.link.deviceId || "",
+          model: "",
+          writeMode: this.link.writeMode || "",
+          verifyStatus: "mismatch",
+          verificationError: ""
+        });
         this.closeConnection("error", "msg.wrongDevice", {lightType});
         return;
       }
@@ -116,6 +166,14 @@ export class BleController {
         const inferred = modelFromName(this.link.deviceName);
         if (inferred) this.applyDeviceModel(inferred.model, inferred.rgbw);
       }
+      this.logEvent("connect", {
+        name: this.link.deviceName || "",
+        id: this.link.deviceId || "",
+        model: this.deviceModel || "",
+        writeMode: this.link.writeMode || "",
+        verifyStatus: result.status,
+        verificationError: result.error ? this.errorText(result.error) : ""
+      });
       if (this.deviceModel) {
         const name = this.link.deviceName || "";
         this.view.setDeviceName(name.toUpperCase().includes(this.deviceModel)
@@ -155,19 +213,36 @@ export class BleController {
         return;
       }
 
+      const errorText = this.errorText(error);
+      const snapshot = this.captureSnapshot();
       this.link.disconnect();
       this.connectionState = "disconnected";
       this.view.setDeviceName(null);
-      this.view.hideDiagnostics();
       this.view.setDebugToolsVisible(false);
       this.view.setConnectionState("disconnected");
 
       if (error?.name === "NotFoundError") {
+        this.view.hideDiagnostics();
         this.view.setStatus("neutral", "status.disconnected");
         this.view.showMessage("msg.noDeviceSelected");
       } else {
+        this.connectionSnapshot = snapshot;
+        this.disconnectInfo = {at: Date.now(), outcome: "error", messageKey: null, messageVars: null, errorText};
+        this.logEvent("connect", {
+          name: snapshot.deviceName,
+          id: snapshot.deviceId,
+          model: "",
+          writeMode: snapshot.writeMode,
+          verifyStatus: "failed",
+          verificationError: errorText
+        });
         this.view.setStatus("error", "status.failed");
-        this.view.showMessage("msg.error", {error: () => this.errorText(error)});
+        this.view.showMessage("msg.error", {error: () => errorText});
+        if (this.debugMode) {
+          this.updateDiagnostics({open: true});
+        } else {
+          this.view.hideDiagnostics();
+        }
       }
     }
   }
@@ -175,6 +250,7 @@ export class BleController {
   async disconnect() {
     if (this.disconnecting) return;
     if (this.connectionState !== "connected" || !this.link.isReady) {
+      if (this.connectionState === "disconnected") return;
       this.closeConnection("manual");
       return;
     }
@@ -214,6 +290,33 @@ export class BleController {
     this.view.applyModel(this.deviceRgbw);
   }
 
+  logEvent(type, data = {}) {
+    this.eventLog.push({at: Date.now(), type, ...data});
+    if (this.eventLog.length > EVENT_LOG_LIMIT) {
+      this.eventLog.splice(0, this.eventLog.length - EVENT_LOG_LIMIT);
+    }
+  }
+
+  // 断开前保存连接与设备快照，供诊断面板在断开后继续显示。
+  captureSnapshot() {
+    return {
+      deviceName: this.link.deviceName || "",
+      deviceId: this.link.deviceId || "",
+      serviceUuid: this.link.serviceUuid || "",
+      writeMode: this.link.writeMode || "",
+      properties: {...this.link.properties},
+      notificationsEnabled: Boolean(this.link.notifyEnabled),
+      deviceModel: this.deviceModel,
+      deviceRgbw: this.deviceRgbw,
+      deviceLightType: this.deviceState.lightType,
+      verification: this.verification,
+      status: this.hasStatusInfo ? {...this.deviceState} : null,
+      reportedStatus: this.reportedState ? {...this.reportedState} : null,
+      lastSentHex: this.lastSentHex,
+      debugTest: this.debugTest
+    };
+  }
+
   resetLinkTracking() {
     this.resolveStatusWaiter(false);
     this.deviceState = createDeviceState();
@@ -246,7 +349,7 @@ export class BleController {
     const statusPromise = this.link.notifyEnabled ? this.waitForStatus(VERIFY_TIMEOUT_MS) : null;
 
     try {
-      await this.link.write(buildStateQueryFrame());
+      await this.sendFrame(buildStateQueryFrame(), false);
     } catch (error) {
       result.error = error;
       this.resolveStatusWaiter(false);
@@ -307,17 +410,29 @@ export class BleController {
     const patch = parseStatusPacket(packet);
     if (!patch) return;
 
+    const initial = !this.hasStatusInfo;
+    const changes = initial ? [] : collectStateChanges(this.deviceState, patch);
     Object.assign(this.deviceState, patch);
     this.reportedState = {...(this.reportedState || {}), ...patch};
     this.hasStatusInfo = true;
     const info = MODEL_BY_LIGHT_TYPE[this.deviceState.lightType] || null;
     if (info) this.applyDeviceModel(info.model, info.rgbw);
 
+    this.logEvent("status", {initial, changes});
     this.updateDiagnostics();
     this.resolveStatusWaiter(true);
   }
 
   closeConnection(outcome, messageKey = null, messageVars = null) {
+    const wasReady = this.link.isReady;
+    if (wasReady) {
+      this.connectionSnapshot = this.captureSnapshot();
+    } else if (!this.connectionSnapshot) {
+      this.connectionSnapshot = this.captureSnapshot();
+    }
+    this.disconnectInfo = {at: Date.now(), outcome, messageKey, messageVars};
+    if (wasReady) this.logEvent("disconnect", {outcome, messageKey, messageVars});
+
     this.resolveStatusWaiter(false);
     this.link.disconnect();
     this.connectionState = "disconnected";
@@ -331,7 +446,11 @@ export class BleController {
     this.resetLinkTracking();
 
     this.view.setDeviceName(null);
-    this.view.hideDiagnostics();
+    if (this.debugMode) {
+      this.updateDiagnostics();
+    } else {
+      this.view.hideDiagnostics();
+    }
     this.view.setDebugToolsVisible(false);
     this.view.setConnectionState("disconnected");
 
@@ -348,27 +467,37 @@ export class BleController {
   }
 
   buildDiagnostics() {
+    const live = this.link.isReady;
+    const snapshot = live ? null : (this.connectionSnapshot || {});
     return buildDiagnosticLines({
-      deviceName: this.link.deviceName,
-      deviceId: this.link.deviceId,
-      serviceUuid: this.link.serviceUuid,
-      writeMode: this.link.writeMode,
-      properties: this.link.properties,
-      notificationsEnabled: this.link.notifyEnabled,
-      deviceModel: this.deviceModel,
-      deviceRgbw: this.deviceRgbw,
-      deviceLightType: this.deviceState.lightType,
-      verification: this.verification,
-      status: this.hasStatusInfo ? this.deviceState : null,
-      reportedStatus: this.reportedState,
-      lastSentHex: this.lastSentHex,
-      debugTest: this.debugTest,
+      deviceName: live ? this.link.deviceName : snapshot.deviceName,
+      deviceId: live ? this.link.deviceId : snapshot.deviceId,
+      serviceUuid: live ? this.link.serviceUuid : snapshot.serviceUuid,
+      writeMode: live ? this.link.writeMode : snapshot.writeMode,
+      properties: live ? this.link.properties : snapshot.properties,
+      notificationsEnabled: live ? this.link.notifyEnabled : snapshot.notificationsEnabled,
+      deviceModel: live ? this.deviceModel : (snapshot.deviceModel ?? null),
+      deviceRgbw: live ? this.deviceRgbw : (snapshot.deviceRgbw ?? true),
+      deviceLightType: live ? this.deviceState.lightType : (snapshot.deviceLightType ?? null),
+      verification: live ? this.verification : (snapshot.verification ?? null),
+      status: live
+        ? (this.hasStatusInfo ? this.deviceState : null)
+        : (snapshot.status || null),
+      reportedStatus: live ? this.reportedState : (snapshot.reportedStatus ?? null),
+      lastSentHex: live ? this.lastSentHex : (snapshot.lastSentHex || ""),
+      debugTest: live ? this.debugTest : (snapshot.debugTest ?? null),
+      eventLog: this.eventLog,
+      disconnectInfo: live ? null : this.disconnectInfo,
       t: this.t
     });
   }
 
   updateDiagnostics({open} = {}) {
-    if (!this.link.isReady || !this.debugMode) {
+    if (!this.debugMode) {
+      this.view.hideDiagnostics();
+      return;
+    }
+    if (!this.link.isReady && !this.connectionSnapshot && !this.disconnectInfo && this.eventLog.length === 0) {
       this.view.hideDiagnostics();
       return;
     }
@@ -436,6 +565,13 @@ export class BleController {
     this.sendTimer = null;
     const epoch = this.connectionEpoch;
     this.sending = true;
+    if (test !== undefined && test !== null) {
+      this.logEvent("action", {kind: "test", key: test.key || ""});
+    } else if (test === null) {
+      this.logEvent("action", {kind: "forceStatic"});
+    } else {
+      this.logEvent("action", {kind: "refresh"});
+    }
 
     try {
       await this.writeFrames(frames, epoch);
@@ -498,9 +634,23 @@ export class BleController {
     }
   }
 
+  async sendFrame(data, reliable) {
+    const hex = toHex(data);
+    this.lastSentHex = hex;
+    try {
+      await this.link.write(data, {reliable});
+      this.logEvent("frame", {hex, cmd: data[1], reliable, ok: true});
+    } catch (error) {
+      this.logEvent("frame", {hex, cmd: data[1], reliable, ok: false, error: this.errorText(error)});
+      throw error;
+    }
+  }
+
   async writeFrame(data) {
-    this.lastSentHex = toHex(data);
-    if (this.debugMode) this.updateDiagnostics();
-    await this.link.write(data, {reliable: data[1] === CMD.power});
+    try {
+      await this.sendFrame(data, data[1] === CMD.power);
+    } finally {
+      if (this.debugMode) this.updateDiagnostics();
+    }
   }
 }
