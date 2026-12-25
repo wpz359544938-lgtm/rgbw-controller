@@ -237,9 +237,15 @@ export class BleLink {
     return null;
   }
 
-  async write(data) {
+  async write(data, {reliable = false} = {}) {
     if (!this.characteristic) {
       throw new Error(this.t("err.disconnected"));
+    }
+
+    // 开关灯等关键命令优先走带响应写入，拿到设备确认后再继续，避免无响应写入在断开时丢失。
+    if (reliable && this.properties.write && typeof this.characteristic.writeValueWithResponse === "function") {
+      await this.characteristic.writeValueWithResponse(data);
+      return;
     }
 
     if (this.writeMode === "withResponse") {

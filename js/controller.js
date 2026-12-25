@@ -3,11 +3,13 @@
 
 import {
   CONNECT_SETTLE_MS,
+  DISCONNECT_FLUSH_TIMEOUT_MS,
   FRAME_GAP_MS,
   SEND_DELAY_MS,
   VERIFY_TIMEOUT_MS
 } from "./config.js";
 import {
+  CMD,
   DEVICE_NAMES,
   MODEL_BY_LIGHT_TYPE,
   buildStateQueryFrame,
@@ -51,6 +53,7 @@ export class BleController {
     this.revision = 0;
     this.sentRevision = 0;
     this.sending = false;
+    this.disconnecting = false;
     this.sendTimer = null;
     this.statusWaiter = null;
 
@@ -169,8 +172,36 @@ export class BleController {
     }
   }
 
-  disconnect() {
-    this.closeConnection("manual");
+  async disconnect() {
+    if (this.disconnecting) return;
+    if (this.connectionState !== "connected" || !this.link.isReady) {
+      this.closeConnection("manual");
+      return;
+    }
+
+    this.disconnecting = true;
+    const epoch = this.connectionEpoch;
+    try {
+      // 手动断开前先把手头未发完的同步发完（例如刚点完关灯），避免最后一帧随断开被丢弃。
+      const deadline = Date.now() + DISCONNECT_FLUSH_TIMEOUT_MS;
+      while (this.connectionState === "connected" && this.connectionEpoch === epoch) {
+        if (!this.sending && this.sentRevision === this.revision) break;
+        if (Date.now() >= deadline) break;
+        if (this.sending) {
+          await delay(20);
+          continue;
+        }
+        clearTimeout(this.sendTimer);
+        this.sendTimer = null;
+        await this.flush();
+      }
+    } finally {
+      this.disconnecting = false;
+    }
+
+    if (this.connectionState === "connected" && this.connectionEpoch === epoch) {
+      this.closeConnection("manual");
+    }
   }
 
   refreshLanguage() {
@@ -292,6 +323,7 @@ export class BleController {
     this.connectionState = "disconnected";
     this.connectionEpoch += 1;
     this.sending = false;
+    this.disconnecting = false;
     this.sentRevision = 0;
     this.revision = 0;
     clearTimeout(this.sendTimer);
@@ -344,7 +376,7 @@ export class BleController {
   }
 
   requestSync(immediate) {
-    if (this.connectionState !== "connected" || !this.link.isReady) return;
+    if (this.disconnecting || this.connectionState !== "connected" || !this.link.isReady) return;
 
     this.revision += 1;
     if (this.sending) return;
@@ -398,7 +430,7 @@ export class BleController {
 
   // 调试序列：绕过常规下发计划直接发送原始帧，期间暂停自动同步，发送后刷新诊断。
   async runDebugSequence(frames, {changes = {}, test} = {}) {
-    if (this.connectionState !== "connected" || !this.link.isReady || this.sending) return;
+    if (this.disconnecting || this.connectionState !== "connected" || !this.link.isReady || this.sending) return;
 
     clearTimeout(this.sendTimer);
     this.sendTimer = null;
@@ -469,6 +501,6 @@ export class BleController {
   async writeFrame(data) {
     this.lastSentHex = toHex(data);
     if (this.debugMode) this.updateDiagnostics();
-    await this.link.write(data);
+    await this.link.write(data, {reliable: data[1] === CMD.power});
   }
 }
