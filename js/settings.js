@@ -22,6 +22,7 @@ import {
   STORAGE_KEY
 } from "./config.js";
 import { EFFECT_LIBRARY } from "./effects.js";
+import { LANGUAGE_VALUES } from "./i18n.js";
 
 export function clampPercent(value, fallback) {
   const number = Number(value);
@@ -70,6 +71,7 @@ export function normalizeSettings(saved) {
     : base.color;
 
   const settings = {
+    language: pickOption(saved.language, LANGUAGE_VALUES, base.language),
     color,
     white: clampPercent(saved.white, base.white),
     brightness: clampPercent(saved.brightness, base.brightness),
@@ -103,6 +105,7 @@ export function loadSettings(storage) {
 
 export function saveSettings(storage, settings) {
   const data = {
+    language: settings.language || "",
     color: settings.color,
     white: Number(settings.white),
     brightness: Number(settings.brightness),

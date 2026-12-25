@@ -60,6 +60,21 @@ input {
   font-size: 16px;
 }
 
+.lang-bar {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+  max-width: 800px;
+  margin: 0 auto 0.5rem;
+}
+
+.lang-bar select {
+  width: auto;
+  min-height: 36px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+
 h1 {
   display: flex;
   align-items: center;
@@ -346,6 +361,17 @@ select {
 }
 
 .effect-actions .btn {
+  min-height: 38px;
+  padding: 0 20px;
+}
+
+.debug-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.debug-grid .btn {
   min-height: 38px;
   padding: 0 20px;
 }

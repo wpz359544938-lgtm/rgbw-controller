@@ -3,6 +3,7 @@
 
 import { CHARACTERISTIC_UUID, formatHexByte } from "./protocol.js";
 import { describeError } from "./ble-link.js";
+import { defaultT } from "./i18n.js";
 
 export function buildDiagnosticLines({
   deviceName,
@@ -16,28 +17,43 @@ export function buildDiagnosticLines({
   deviceLightType,
   verification,
   status,
-  lastSentHex
+  reportedStatus,
+  lastSentHex,
+  debugTest,
+  t = defaultT
 }) {
   const props = properties || {};
   const lines = [
-    `设备名称: ${deviceName || "(未知)"}`,
-    `识别型号: ${deviceModel ? `${deviceModel}（${deviceRgbw ? "RGBW" : "RGB"}）` : "待状态确认"}`,
-    `设备标识: ${deviceId || "-"}`,
-    `服务/特征: ${serviceUuid || "-"} / ${CHARACTERISTIC_UUID}`,
-    `写入方式: ${writeMode || "-"} (write=${Boolean(props.write)}, writeWithoutResponse=${Boolean(props.writeWithoutResponse)}, notify=${Boolean(props.notify)})`,
-    `状态通知: ${notificationsEnabled ? "已开启" : "不可用/未开启"}`
+    t("diag.deviceName", {name: deviceName || t("diag.unknown")}),
+    deviceModel
+      ? t("diag.modelWithType", {model: deviceModel, rgbw: deviceRgbw ? "RGBW" : "RGB"})
+      : t("diag.modelPending"),
+    t("diag.deviceId", {id: deviceId || "-"}),
+    t("diag.serviceChar", {service: serviceUuid || "-", char: CHARACTERISTIC_UUID}),
+    t("diag.writeMode", {
+      mode: writeMode || "-",
+      write: Boolean(props.write),
+      withoutResponse: Boolean(props.writeWithoutResponse),
+      notify: Boolean(props.notify)
+    }),
+    t("diag.notify", {status: notificationsEnabled ? t("diag.notifyOn") : t("diag.notifyOff")})
   ];
 
   if (verification) {
     if (verification.status === "verified") {
-      lines.push(`设备验证: 通过 (${verification.model || "SP648E / SP649E"}，灯型 0x${formatHexByte(deviceLightType)})`);
+      lines.push(t("diag.verifyPassed", {
+        model: verification.model || "SP648E / SP649E",
+        lightType: formatHexByte(deviceLightType)
+      }));
     } else if (verification.status === "mismatch") {
-      lines.push(`设备验证: 型号不符 (灯型 0x${formatHexByte(deviceLightType)})`);
+      lines.push(t("diag.verifyMismatch", {lightType: formatHexByte(deviceLightType)}));
     } else if (verification.status === "unsupported") {
-      lines.push("设备验证: 未进行（不支持状态通知）");
+      lines.push(t("diag.verifySkipped"));
     } else {
-      const suffix = verification.error ? `：${describeError(verification.error)}` : "";
-      lines.push(`设备验证: 未确认（未收到状态响应${suffix}）`);
+      const suffix = verification.error
+        ? t("msg.errorSuffix", {error: describeError(verification.error, t)})
+        : "";
+      lines.push(t("diag.verifyUnconfirmed", {error: suffix}));
     }
   }
 
@@ -45,19 +61,91 @@ export function buildDiagnosticLines({
     const effectText = status.effect == null ? "-" : `0x${formatHexByte(status.effect)}`;
     const speedText = status.speed == null ? "-" : String(status.speed);
     const lengthText = status.length == null ? "-" : String(status.length);
-    const loopText = status.loop == null ? "-" : (status.loop ? "开" : "关");
-    const playText = status.play == null ? "-" : (status.play ? "播放" : "暂停");
+    const loopText = status.loop == null ? "-" : (status.loop ? t("diag.on") : t("diag.off"));
+    const playText = status.play == null ? "-" : (status.play ? t("diag.playing") : t("diag.paused"));
     const audioText = status.audioInput == null ? "-" : String(status.audioInput);
     const sensitivityText = status.sensitivity == null ? "-" : String(status.sensitivity);
     const onoffText = status.onoffEffect == null ? "-" : String(status.onoffEffect);
     const pixelsText = status.onoffPixels == null ? "-" : String(status.onoffPixels);
     const onPowerText = status.onPower == null ? "-" : String(status.onPower);
-    const coexistenceText = status.coexistence == null ? "-" : (status.coexistence ? "开" : "关");
-    lines.push(`最近状态: ${deviceModel ? `${deviceModel}，` : ""}灯型 0x${formatHexByte(status.lightType)}，模式 0x${formatHexByte(status.mode)}，效果 ${effectText}，速度 ${speedText}，长度 ${lengthText}，循环 ${loopText}，播放 ${playText}，电源 ${status.power ? "开" : "关"}，音频输入 ${audioText}，灵敏度 ${sensitivityText}，开关动画 ${onoffText}，动画灯珠 ${pixelsText}，上电状态 ${onPowerText}，共存 ${coexistenceText}`);
+    const coexistenceText = status.coexistence == null
+      ? "-"
+      : (status.coexistence ? t("diag.on") : t("diag.off"));
+    lines.push(t("diag.status", {
+      model: deviceModel ? t("diag.modelPrefix", {model: deviceModel}) : "",
+      lightType: formatHexByte(status.lightType),
+      mode: formatHexByte(status.mode),
+      effect: effectText,
+      speed: speedText,
+      length: lengthText,
+      loop: loopText,
+      play: playText,
+      power: status.power ? t("diag.on") : t("diag.off"),
+      audio: audioText,
+      sensitivity: sensitivityText,
+      onoff: onoffText,
+      pixels: pixelsText,
+      onPower: onPowerText,
+      coexistence: coexistenceText
+    }));
+  }
+
+  const readback = (value) => (value == null ? "-" : String(value));
+  if (reportedStatus) {
+    lines.push(t("diag.readback", {
+      r: readback(reportedStatus.colorR),
+      g: readback(reportedStatus.colorG),
+      b: readback(reportedStatus.colorB),
+      colorLevel: readback(reportedStatus.colorLevel),
+      whiteLevel: readback(reportedStatus.whiteLevel)
+    }));
+  } else {
+    lines.push(t("diag.readbackPending"));
+  }
+
+  if (debugTest) {
+    const expect = debugTest.expect || {};
+    const label = debugTest.key ? t(`test.${debugTest.key}`) : debugTest.label;
+    const wText = expect.w == null ? "" : ` W=${expect.w}`;
+    const modeText = expect.mode == null ? "" : t("diag.modeSuffix", {mode: formatHexByte(expect.mode)});
+    lines.push(t("diag.testItem", {
+      label,
+      r: expect.r,
+      g: expect.g,
+      b: expect.b,
+      w: wText,
+      mode: modeText
+    }));
+
+    if (reportedStatus) {
+      const pairs = [
+        ["R", reportedStatus.colorR, expect.r],
+        ["G", reportedStatus.colorG, expect.g],
+        ["B", reportedStatus.colorB, expect.b]
+      ];
+      if (expect.w != null) pairs.push(["W", reportedStatus.whiteLevel, expect.w]);
+
+      const available = pairs.filter(([, actual]) => actual != null);
+      if (available.length === 0) {
+        lines.push(t("diag.testNoFields"));
+      } else {
+        const mismatches = available.filter(([, actual, expected]) => actual !== expected);
+        if (mismatches.length === 0) {
+          lines.push(t("diag.testConsistent"));
+        } else {
+          const text = mismatches
+            .map(([name, actual, expected]) => `${name}=${actual}≠${expected}`)
+            .join(t("diag.listSep"));
+          lines.push(t("diag.testMismatch", {detail: text}));
+        }
+      }
+    } else {
+      lines.push(t("diag.testNoReport"));
+    }
   }
 
   if (lastSentHex) {
-    lines.push(`最近发送: ${lastSentHex}`);
+    lines.push(t("diag.lastSent", {hex: lastSentHex}));
   }
 
   return lines;

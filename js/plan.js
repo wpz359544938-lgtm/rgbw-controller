@@ -4,6 +4,56 @@
 import { LOOP_MODES, SOUND_MODES, WHITE_ONLY_MODES, WHITE_TO_COLOR_MODE } from "./config.js";
 import { CHANNEL, CMD, LEVEL, MODE_CODES, STATIC, frame } from "./protocol.js";
 
+export const CHANNEL_TESTS = Object.freeze({
+  red: {label: "纯红", r: 255, g: 0, b: 0, w: 0},
+  green: {label: "纯绿", r: 0, g: 255, b: 0, w: 0},
+  blue: {label: "纯蓝", r: 0, g: 0, b: 255, w: 0},
+  all: {label: "RGB+W 全亮", r: 255, g: 255, b: 255, w: 255},
+  white: {label: "仅白光通道", r: 0, g: 0, b: 0, w: 255, rgbwOnly: true}
+});
+
+// 单通道自检：强制切静态模式并输出满亮单色/白光，用于目视判断缺色、偏色或某段不亮。
+export function buildChannelTestPlan(testKey, device, rgbw) {
+  const test = CHANNEL_TESTS[testKey];
+  if (!test || (test.rgbwOnly && !rgbw)) return null;
+
+  const frames = [];
+  const changes = {colorR: test.r, colorG: test.g, colorB: test.b};
+
+  if (device.power !== true) {
+    frames.push(frame(CMD.power, [LEVEL.on]));
+    changes.power = true;
+  }
+
+  frames.push(frame(CMD.mode, [STATIC.mode, STATIC.effect]));
+  changes.mode = STATIC.mode;
+  changes.effect = STATIC.effect;
+  frames.push(frame(CMD.staticRgb, [test.r, test.g, test.b, LEVEL.full]));
+
+  const expect = {mode: STATIC.mode, effect: STATIC.effect, r: test.r, g: test.g, b: test.b, w: null};
+  if (rgbw) {
+    frames.push(frame(CMD.channelLevel, [CHANNEL.white, test.w]));
+    changes.whiteLevel = test.w;
+    expect.w = test.w;
+  }
+
+  return {frames, changes, label: test.label, expect};
+}
+
+// 强制重发静态模式，即使设备已上报静态模式也会再发一次。
+export function buildForceStaticPlan(device) {
+  const frames = [];
+  const changes = {mode: STATIC.mode, effect: STATIC.effect};
+
+  if (device.power !== true) {
+    frames.push(frame(CMD.power, [LEVEL.on]));
+    changes.power = true;
+  }
+
+  frames.push(frame(CMD.mode, [STATIC.mode, STATIC.effect]));
+  return {frames, changes};
+}
+
 export function createDeviceState() {
   return {
     lightType: null,

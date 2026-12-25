@@ -4,11 +4,19 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <title>SP648E / SP649E 灯光控制</title>
+  <title data-i18n="meta.title">SP648E / SP649E 灯光控制</title>
   <link rel="stylesheet" href="./css/styles.css">
 </head>
 <body>
 <main class="page">
+  <div class="lang-bar">
+    <label class="sr-only" for="language" data-i18n="lang.label">语言</label>
+    <select id="language" aria-label="语言" data-i18n-aria-label="lang.label">
+      <option value="zh-CN">简体中文</option>
+      <option value="en">English</option>
+    </select>
+  </div>
+
   <h1>
     <svg class="app-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 660" role="img" aria-label="rgbw-ctrl">
       <g transform="translate(-210.56 -223.873)">
@@ -22,28 +30,28 @@
         <path transform="translate(-1099.391 .05)" fill="#29abe2" d="m1454.19 284.32-138.25 239.5h36.17l138.26-239.5z"/>
       </g>
     </svg>
-    <span>SP648E / SP649E 灯光控制</span>
+    <span data-i18n="app.title">SP648E / SP649E 灯光控制</span>
   </h1>
 
   <section class="card" aria-labelledby="connection-title">
-    <h2 id="connection-title">连接控制器</h2>
-    <p class="card-text">通过浏览器蓝牙直接连接 SP648E（RGB）或 SP649E（RGBW）控制器，调整开关、颜色、白光、亮度、动态效果和速度；SP649E 额外支持动态白光。支持电脑/安卓的 Chrome、Edge，以及 iPhone/iPad 上的 Bluefy 浏览器。</p>
+    <h2 id="connection-title" data-i18n="conn.title">连接控制器</h2>
+    <p class="card-text" data-i18n="conn.desc">通过浏览器蓝牙直接连接 SP648E（RGB）或 SP649E（RGBW）控制器，调整开关、颜色、白光、亮度、动态效果和速度；SP649E 额外支持动态白光。支持电脑/安卓的 Chrome、Edge，以及 iPhone/iPad 上的 Bluefy 浏览器。</p>
     <div class="connection-row">
       <div class="status-block">
         <span class="status-dot" id="status-dot" data-state="neutral" aria-hidden="true"></span>
         <div class="status-copy">
-          <p class="status-text" id="status-text" role="status">正在检查浏览器…</p>
+          <p class="status-text" id="status-text" role="status" data-i18n="status.checking">正在检查浏览器…</p>
           <p class="device-name" id="device-name" hidden></p>
         </div>
       </div>
       <div class="actions">
-        <button type="button" class="btn btn-primary" id="connect-btn">连接灯</button>
-        <button type="button" class="btn btn-secondary" id="disconnect-btn" hidden>断开</button>
-        <button type="button" class="btn btn-text" id="show-all-btn">显示所有蓝牙设备</button>
+        <button type="button" class="btn btn-primary" id="connect-btn" data-i18n="conn.connect">连接灯</button>
+        <button type="button" class="btn btn-secondary" id="disconnect-btn" data-i18n="conn.disconnect" hidden>断开</button>
+        <button type="button" class="btn btn-text" id="show-all-btn" data-i18n="conn.showAll">显示所有蓝牙设备</button>
       </div>
     </div>
     <details class="diagnostics" id="diagnostics" hidden>
-      <summary>连接诊断</summary>
+      <summary data-i18n="conn.diag">连接诊断</summary>
       <pre id="diagnostics-text"></pre>
     </details>
   </section>
@@ -51,35 +59,35 @@
   <p class="notice" id="message" role="alert" hidden></p>
 
   <fieldset class="card controls" id="controls">
-    <legend class="sr-only">灯光控制</legend>
-    <h2 id="control-title">灯光控制</h2>
+    <legend class="sr-only" data-i18n="ctrl.title">灯光控制</legend>
+    <h2 id="control-title" data-i18n="ctrl.title">灯光控制</h2>
 
-    <button type="button" class="power-btn" id="power-btn" aria-pressed="false" disabled>灯已关闭 · 点击开灯</button>
+    <button type="button" class="power-btn" id="power-btn" aria-pressed="false" data-i18n="ctrl.powerOff" disabled>灯已关闭 · 点击开灯</button>
 
     <div class="control-row">
       <div class="row-head">
-        <label for="mode">模式</label>
+        <label for="mode" data-i18n="ctrl.mode">模式</label>
       </div>
       <select id="mode">
-        <option value="staticColor">静态颜色</option>
-        <option value="dynamicColor">动态颜色</option>
-        <option value="dynamicWhite" id="dynamic-white-option">动态白光（649E）</option>
-        <option value="customColor">自定义效果</option>
-        <option value="soundColor">声音彩色</option>
-        <option value="soundWhite" id="sound-white-option">声音白光（649E）</option>
+        <option value="staticColor" data-i18n="mode.staticColor">静态颜色</option>
+        <option value="dynamicColor" data-i18n="mode.dynamicColor">动态颜色</option>
+        <option value="dynamicWhite" id="dynamic-white-option" data-i18n="mode.dynamicWhite">动态白光（649E）</option>
+        <option value="customColor" data-i18n="mode.customColor">自定义效果</option>
+        <option value="soundColor" data-i18n="mode.soundColor">声音彩色</option>
+        <option value="soundWhite" id="sound-white-option" data-i18n="mode.soundWhite">声音白光（649E）</option>
       </select>
     </div>
 
     <div class="control-row" id="effect-row" hidden>
       <div class="row-head">
-        <label for="effect">效果</label>
+        <label for="effect" data-i18n="ctrl.effect">效果</label>
       </div>
       <select id="effect"></select>
     </div>
 
     <div class="control-row" id="speed-row" hidden>
       <div class="row-head">
-        <label for="speed">效果速度</label>
+        <label for="speed" data-i18n="ctrl.speed">效果速度</label>
         <output id="speed-value" for="speed">5</output>
       </div>
       <input type="range" id="speed" min="1" max="10" step="1" value="5">
@@ -87,7 +95,7 @@
 
     <div class="control-row" id="length-row" hidden>
       <div class="row-head">
-        <label for="length">效果长度</label>
+        <label for="length" data-i18n="ctrl.length">效果长度</label>
         <output id="length-value" for="length">30</output>
       </div>
       <input type="range" id="length" min="1" max="150" step="1" value="30">
@@ -95,18 +103,18 @@
 
     <div class="control-row" id="audio-input-row" hidden>
       <div class="row-head">
-        <label for="audio-input">音频输入</label>
+        <label for="audio-input" data-i18n="ctrl.audio">音频输入</label>
       </div>
       <select id="audio-input">
-        <option value="0">内置麦克风</option>
-        <option value="1">播放器</option>
-        <option value="2">外接麦克风</option>
+        <option value="0" data-i18n="audio.builtin">内置麦克风</option>
+        <option value="1" data-i18n="audio.player">播放器</option>
+        <option value="2" data-i18n="audio.external">外接麦克风</option>
       </select>
     </div>
 
     <div class="control-row" id="sensitivity-row" hidden>
       <div class="row-head">
-        <label for="sensitivity">声音灵敏度</label>
+        <label for="sensitivity" data-i18n="ctrl.sensitivity">声音灵敏度</label>
         <output id="sensitivity-value" for="sensitivity">8</output>
       </div>
       <input type="range" id="sensitivity" min="1" max="16" step="1" value="8">
@@ -115,29 +123,29 @@
     <div class="toggle-row" id="dynamic-toggles" hidden>
       <label class="check-row" id="direction-row">
         <input type="checkbox" id="direction">
-        <span>反向流动</span>
+        <span data-i18n="ctrl.direction">反向流动</span>
       </label>
       <label class="check-row" id="loop-row">
         <input type="checkbox" id="loop" checked>
-        <span>循环播放</span>
+        <span data-i18n="ctrl.loop">循环播放</span>
       </label>
     </div>
 
     <div class="effect-actions" id="play-row" hidden>
-      <button type="button" class="btn btn-secondary" id="play-btn" aria-pressed="false">暂停效果</button>
+      <button type="button" class="btn btn-secondary" id="play-btn" aria-pressed="false" data-i18n="ctrl.playPause">暂停效果</button>
     </div>
 
     <div class="control-row" id="color-row">
       <div class="row-head">
-        <label for="color">颜色</label>
+        <label for="color" data-i18n="ctrl.color">颜色</label>
         <output id="color-value" for="color">#FFB46B</output>
       </div>
-      <input type="color" id="color" value="#ffb46b" aria-label="RGB 颜色">
+      <input type="color" id="color" value="#ffb46b" aria-label="RGB 颜色" data-i18n-aria-label="ctrl.colorAria">
     </div>
 
     <div class="control-row" id="white-row">
       <div class="row-head">
-        <label for="white">白光（649E）</label>
+        <label for="white" data-i18n="ctrl.white">白光（649E）</label>
         <output id="white-value" for="white">0%</output>
       </div>
       <input type="range" id="white" min="0" max="100" step="1" value="0">
@@ -145,42 +153,42 @@
 
     <div class="control-row" id="brightness-row">
       <div class="row-head">
-        <label for="brightness">亮度</label>
+        <label for="brightness" data-i18n="ctrl.brightness">亮度</label>
         <output id="brightness-value" for="brightness">80%</output>
       </div>
       <input type="range" id="brightness" min="0" max="100" step="1" value="80">
     </div>
 
     <details class="advanced" id="advanced-settings">
-      <summary>高级设置</summary>
+      <summary data-i18n="adv.title">高级设置</summary>
       <div class="advanced-grid">
         <div class="control-row">
           <div class="row-head">
-            <label for="onoff-effect">开关动画</label>
+            <label for="onoff-effect" data-i18n="adv.onoffEffect">开关动画</label>
           </div>
           <select id="onoff-effect">
-            <option value="">不修改</option>
-            <option value="1">正向流水</option>
-            <option value="2">反向流水</option>
-            <option value="3">渐变</option>
-            <option value="4">星光</option>
+            <option value="" data-i18n="adv.onoffNone">不修改</option>
+            <option value="1" data-i18n="adv.onoff1">正向流水</option>
+            <option value="2" data-i18n="adv.onoff2">反向流水</option>
+            <option value="3" data-i18n="adv.onoff3">渐变</option>
+            <option value="4" data-i18n="adv.onoff4">星光</option>
           </select>
         </div>
 
         <div class="control-row" id="onoff-speed-row" hidden>
           <div class="row-head">
-            <label for="onoff-speed">动画速度</label>
+            <label for="onoff-speed" data-i18n="adv.onoffSpeed">动画速度</label>
           </div>
           <select id="onoff-speed">
-            <option value="1">慢</option>
-            <option value="2" selected>中</option>
-            <option value="3">快</option>
+            <option value="1" data-i18n="adv.speed1">慢</option>
+            <option value="2" selected data-i18n="adv.speed2">中</option>
+            <option value="3" data-i18n="adv.speed3">快</option>
           </select>
         </div>
 
         <div class="control-row" id="onoff-pixels-row" hidden>
           <div class="row-head">
-            <label for="onoff-pixels">动画灯珠数</label>
+            <label for="onoff-pixels" data-i18n="adv.onoffPixels">动画灯珠数</label>
             <output id="onoff-pixels-value" for="onoff-pixels">30</output>
           </div>
           <input type="range" id="onoff-pixels" min="1" max="600" step="1" value="30">
@@ -188,44 +196,57 @@
 
         <div class="control-row">
           <div class="row-head">
-            <label for="on-power">上电状态</label>
+            <label for="on-power" data-i18n="adv.onPower">上电状态</label>
           </div>
           <select id="on-power">
-            <option value="">不修改</option>
-            <option value="0">上电关闭</option>
-            <option value="1">上电开灯</option>
-            <option value="2">保持上次状态</option>
+            <option value="" data-i18n="adv.onoffNone">不修改</option>
+            <option value="0" data-i18n="adv.onPower0">上电关闭</option>
+            <option value="1" data-i18n="adv.onPower1">上电开灯</option>
+            <option value="2" data-i18n="adv.onPower2">保持上次状态</option>
           </select>
         </div>
 
         <div class="control-row" id="coexistence-row">
           <div class="row-head">
-            <label for="coexistence">彩色与白光共存（649E）</label>
+            <label for="coexistence" data-i18n="adv.coexistence">彩色与白光共存（649E）</label>
           </div>
           <select id="coexistence">
-            <option value="">不修改</option>
-            <option value="1">开启共存</option>
-            <option value="0">关闭共存</option>
+            <option value="" data-i18n="adv.onoffNone">不修改</option>
+            <option value="1" data-i18n="adv.coexistOn">开启共存</option>
+            <option value="0" data-i18n="adv.coexistOff">关闭共存</option>
           </select>
         </div>
       </div>
     </details>
   </fieldset>
 
-  <section class="card notes" aria-labelledby="notes-title">
-    <h2 id="notes-title">使用说明</h2>
-    <ul>
-      <li>电脑/安卓请使用 Chrome 或 Edge；iPhone/iPad 请使用 Bluefy 浏览器打开本页，iOS 26.2 及以上也可在 Safari 中安装并启用 beacio 扩展。</li>
-      <li>本页必须通过 HTTPS 或 localhost 打开，局域网 HTTP 地址无法使用蓝牙。</li>
-      <li>苹果设备请保持浏览器在前台、屏幕常亮，切到后台或锁屏可能导致蓝牙连接中断。</li>
-      <li>iPhone/iPad 上点击“连接灯”会列出附近所有蓝牙设备，请从中选择 SP648E 或 SP649E；如列表为空，确认系统已允许 Bluefy 使用蓝牙。</li>
-      <li>页面会根据设备状态通知自动识别型号：SP648E 为 RGB 三通道（自动隐藏白光及白光声音/动态模式），SP649E 为 RGBW 四通道。</li>
-      <li>动态颜色、动态白光、声音彩色、声音白光和自定义效果都可以先选好再连接；速度、长度、方向、循环、暂停、音频输入和灵敏度会按当前效果支持情况显示，设置保存在本浏览器，下次开灯时按保存的方案下发。</li>
-      <li>声音模式使用控制器自身麦克风/音频输入，选择“播放器”或“外接麦克风”需要对应硬件支持。自定义效果需要先在官方 App 中配置好 DIY 内容，本页仅支持选择效果。</li>
-      <li>“高级设置”中的开关动画、上电状态和共存模式选择具体值后才会下发，选“不修改”不会改动设备。</li>
-      <li>连接期间原 BanlanX App 无法同时连接；2.4G 遥控器仍可使用，但本页不会同步它的操作。</li>
-      <li>关闭本页或离开蓝牙范围后控制停止；动态和声音效果在控制器内继续运行；本页不包含 DIY 内容编辑、Alexa 和定时控制。</li>
+  <section class="card debug-tools" id="debug-tools" aria-labelledby="debug-title" hidden>
+    <h2 id="debug-title" data-i18n="debug.title">RGB 自检</h2>
+    <p class="card-text"><span data-i18n="debug.descPrefix">仅在网址后加</span> <code>?debug=1</code> <span data-i18n="debug.descSuffix">并连接后显示。单通道按钮会强制切到静态模式并输出满亮单色，用于目视判断缺色、偏色或某段不亮；诊断面板会对比下发值与设备回读值。</span></p>
+    <div class="debug-grid">
+      <button type="button" class="btn btn-secondary" data-debug-action="channel" data-channel-test="red" data-i18n="debug.red">纯红</button>
+      <button type="button" class="btn btn-secondary" data-debug-action="channel" data-channel-test="green" data-i18n="debug.green">纯绿</button>
+      <button type="button" class="btn btn-secondary" data-debug-action="channel" data-channel-test="blue" data-i18n="debug.blue">纯蓝</button>
+      <button type="button" class="btn btn-secondary" data-debug-action="channel" data-channel-test="all" data-i18n="debug.all">RGB+W 全亮</button>
+      <button type="button" class="btn btn-secondary" id="white-test-btn" data-debug-action="channel" data-channel-test="white" data-i18n="debug.whiteOnly">仅白光通道</button>
+      <button type="button" class="btn btn-secondary" data-debug-action="force-static" data-i18n="debug.forceStatic">强制静态模式</button>
+      <button type="button" class="btn btn-secondary" data-debug-action="refresh" data-i18n="debug.refresh">刷新状态</button>
+    </div>
+  </section>
 
+  <section class="card notes" aria-labelledby="notes-title">
+    <h2 id="notes-title" data-i18n="notes.title">使用说明</h2>
+    <ul>
+      <li data-i18n="notes.1">电脑/安卓请使用 Chrome 或 Edge；iPhone/iPad 请使用 Bluefy 浏览器打开本页，iOS 26.2 及以上也可在 Safari 中安装并启用 beacio 扩展。</li>
+      <li data-i18n="notes.2">苹果设备请保持浏览器在前台、屏幕常亮，切到后台或锁屏可能导致蓝牙连接中断。</li>
+      <li data-i18n="notes.3">iPhone/iPad 上点击“连接灯”会列出附近所有蓝牙设备，请从中选择 SP648E 或 SP649E；如列表为空，确认系统已允许 Bluefy 使用蓝牙。</li>
+      <li data-i18n="notes.4">页面会根据设备状态通知自动识别型号：SP648E 为 RGB 三通道（自动隐藏白光及白光声音/动态模式），SP649E 为 RGBW 四通道。</li>
+      <li data-i18n="notes.5">动态颜色、动态白光、声音彩色、声音白光和自定义效果都可以先选好再连接；速度、长度、方向、循环、暂停、音频输入和灵敏度会按当前效果支持情况显示，设置保存在本浏览器，下次开灯时按保存的方案下发。</li>
+      <li data-i18n="notes.6">声音模式使用控制器自身麦克风/音频输入，选择“播放器”或“外接麦克风”需要对应硬件支持。自定义效果需要先在官方 App 中配置好 DIY 内容，本页仅支持选择效果。</li>
+      <li data-i18n="notes.7">“高级设置”中的开关动画、上电状态和共存模式选择具体值后才会下发，选“不修改”不会改动设备。</li>
+      <li data-i18n="notes.8">连接期间原 BanlanX App 无法同时连接；2.4G 遥控器仍可使用，但本页不会同步它的操作。</li>
+      <li><span data-i18n="notes.9a">排查 RGB 缺色、偏色或某段不亮时，在网址后加</span> <code>?debug=1</code> <span data-i18n="notes.9b">打开连接诊断和“RGB 自检”，用纯红/纯绿/纯蓝/白光逐个目视对比，并查看“自检回读”是否一致。</span></li>
+      <li data-i18n="notes.10">关闭本页或离开蓝牙范围后控制停止；动态和声音效果在控制器内继续运行；本页不包含 DIY 内容编辑、Alexa 和定时控制。</li>
     </ul>
   </section>
 </main>

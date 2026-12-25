@@ -38,6 +38,7 @@ export const DEFAULT_EFFECT_SETTINGS = {
 };
 
 export const DEFAULT_SETTINGS = {
+  language: "",
   color: "#ffb46b",
   white: 0,
   brightness: 80,

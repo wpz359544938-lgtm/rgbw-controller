@@ -9,27 +9,29 @@ import {
   SERVICE_UUIDS,
   consumePackets
 } from "./protocol.js";
+import { defaultT } from "./i18n.js";
 
 export function isWebBluetoothSupported(navigatorRef = globalThis.navigator) {
   return typeof navigatorRef?.bluetooth?.requestDevice === "function";
 }
 
-export function describeError(error) {
+export function describeError(error, t = defaultT) {
   switch (error?.name) {
     case "SecurityError":
-      return "浏览器拒绝了蓝牙访问，请确认已允许蓝牙权限（iPhone：设置 → 隐私与安全性 → 蓝牙 中允许 Bluefy），并尽量通过 HTTPS 打开本页。";
+      return t("err.security");
     case "NetworkError":
-      return "无法连接到灯，请确认灯已上电并在蓝牙范围内。";
+      return t("err.network");
     case "NotSupportedError":
-      return "当前设备或浏览器不支持所需的蓝牙功能。";
+      return t("err.notSupported");
     default:
-      return error?.message || "操作失败，请重试。";
+      return error?.message || t("err.default");
   }
 }
 
 export class BleLink {
-  constructor({navigatorRef = globalThis.navigator} = {}) {
+  constructor({navigatorRef = globalThis.navigator, i18n = null} = {}) {
     this.navigatorRef = navigatorRef;
+    this.t = i18n?.t || defaultT;
     this.device = null;
     this.characteristic = null;
     this.writeMode = null;
@@ -98,7 +100,7 @@ export class BleLink {
 
   async connect(showAll, {onDeviceSelected} = {}) {
     if (!this.isSupported) {
-      throw new Error("当前浏览器不支持 Web Bluetooth。");
+      throw new Error(this.t("err.webBluetoothUnsupported"));
     }
 
     const scanAll = Boolean(showAll) || this.preferUnfilteredScan;
@@ -122,7 +124,7 @@ export class BleLink {
       const controlCharacteristic = await this.findCharacteristic(found.service);
       const mode = this.detectWriteMode(controlCharacteristic);
       if (!mode) {
-        throw new Error("该设备的控制特征不支持写入，可能不是 SP648E / SP649E。");
+        throw new Error(this.t("err.charNotWritable"));
       }
 
       this.device = selected;
@@ -206,14 +208,14 @@ export class BleLink {
         // 尝试下一个服务 UUID。
       }
     }
-    throw new Error("未找到 SP648E / SP649E 控制服务，请确认选择的是正确的控制器。");
+    throw new Error(this.t("err.serviceNotFound"));
   }
 
   async findCharacteristic(service) {
     try {
       return await service.getCharacteristic(CHARACTERISTIC_UUID);
     } catch (_) {
-      throw new Error("未找到 SP648E / SP649E 控制特征，请确认选择的是正确的控制器。");
+      throw new Error(this.t("err.characteristicNotFound"));
     }
   }
 
@@ -237,7 +239,7 @@ export class BleLink {
 
   async write(data) {
     if (!this.characteristic) {
-      throw new Error("连接已断开");
+      throw new Error(this.t("err.disconnected"));
     }
 
     if (this.writeMode === "withResponse") {

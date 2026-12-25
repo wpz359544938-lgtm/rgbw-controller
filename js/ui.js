@@ -16,6 +16,7 @@ import {
   WHITE_TO_COLOR_MODE
 } from "./config.js";
 import { EFFECT_LIBRARY } from "./effects.js";
+import { createI18n } from "./i18n.js";
 import { clampInteger, clampPercent, saveSettings } from "./settings.js";
 
 function hexToRgb(hex) {
@@ -28,16 +29,24 @@ function hexToRgb(hex) {
 }
 
 export class ControlPanel {
-  constructor(documentRef, storage, settings, handlers = {}) {
+  constructor(documentRef, storage, settings, handlers = {}, i18n = null) {
     this.document = documentRef;
     this.storage = storage;
     this.settings = settings;
     this.handlers = handlers;
+    this.i18n = i18n || createI18n(settings?.language);
     this.deviceRgbw = true;
     this.powerOn = false;
     this.connectionState = "disconnected";
+    this.statusState = "neutral";
+    this.statusKey = null;
+    this.statusVars = null;
+    this.messageKey = null;
+    this.messageVars = null;
 
+    this.i18n.applyDocument(this.document);
     this.el = this.queryElements();
+    this.el.language.value = this.i18n.language;
     this.populateFromSettings();
     this.renderReadouts();
     this.renderModeUi();
@@ -48,6 +57,7 @@ export class ControlPanel {
   queryElements() {
     const byId = (id) => this.document.getElementById(id);
     return {
+      language: byId("language"),
       statusDot: byId("status-dot"),
       statusText: byId("status-text"),
       deviceName: byId("device-name"),
@@ -98,7 +108,10 @@ export class ControlPanel {
       onoffPixelsValue: byId("onoff-pixels-value"),
       onPower: byId("on-power"),
       coexistenceRow: byId("coexistence-row"),
-      coexistence: byId("coexistence")
+      coexistence: byId("coexistence"),
+      debugTools: byId("debug-tools"),
+      whiteTestBtn: byId("white-test-btn"),
+      debugActionButtons: Array.from(this.document.querySelectorAll("[data-debug-action]"))
     };
   }
 
@@ -124,6 +137,7 @@ export class ControlPanel {
     el.showAllBtn.addEventListener("click", () => this.handlers.onConnect?.(true));
     el.disconnectBtn.addEventListener("click", () => this.handlers.onDisconnect?.());
     el.powerBtn.addEventListener("click", () => this.onPowerToggle());
+    el.language.addEventListener("change", () => this.handlers.onLanguageChange?.(el.language.value));
 
     el.color.addEventListener("input", () => this.onSettingInput());
     el.white.addEventListener("input", () => this.onSettingInput());
@@ -143,6 +157,19 @@ export class ControlPanel {
     el.onoffPixels.addEventListener("input", () => this.onAdvancedChange(false));
     el.onPower.addEventListener("change", () => this.onAdvancedChange(true));
     el.coexistence.addEventListener("change", () => this.onAdvancedChange(true));
+
+    el.debugActionButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        const action = button.dataset.debugAction;
+        if (action === "channel") {
+          this.handlers.onChannelTest?.(button.dataset.channelTest);
+        } else if (action === "force-static") {
+          this.handlers.onForceStatic?.();
+        } else if (action === "refresh") {
+          this.handlers.onRefreshStatus?.();
+        }
+      });
+    });
   }
 
   onPowerToggle() {
@@ -259,7 +286,7 @@ export class ControlPanel {
     list.forEach(([name], index) => {
       const option = this.document.createElement("option");
       option.value = String(index + 1);
-      option.textContent = name;
+      option.textContent = this.i18n.effectName(mode, index, name);
       el.effect.append(option);
     });
     el.effect.value = String(settings.effect);
@@ -330,7 +357,7 @@ export class ControlPanel {
     el.length.value = String(settings.length);
     el.direction.checked = Boolean(settings.direction);
     el.loop.checked = settings.loop !== false;
-    el.playBtn.textContent = settings.paused ? "继续播放" : "暂停效果";
+    el.playBtn.textContent = this.i18n.t(settings.paused ? "ctrl.playResume" : "ctrl.playPause");
     el.playBtn.setAttribute("aria-pressed", String(Boolean(settings.paused)));
     this.renderDynamicReadouts();
   }
@@ -348,9 +375,7 @@ export class ControlPanel {
     const el = this.el;
     el.powerBtn.setAttribute("aria-pressed", String(this.powerOn));
     el.powerBtn.classList.toggle("is-on", this.powerOn);
-    el.powerBtn.textContent = this.powerOn
-      ? "灯已打开 · 点击关灯"
-      : "灯已关闭 · 点击开灯";
+    el.powerBtn.textContent = this.i18n.t(this.powerOn ? "ctrl.powerOn" : "ctrl.powerOff");
   }
 
   readDesiredState() {
@@ -396,6 +421,7 @@ export class ControlPanel {
 
   applyModel(rgbw) {
     this.deviceRgbw = rgbw !== false;
+    this.el.whiteTestBtn.hidden = !this.deviceRgbw;
     const previousMode = this.el.mode.value;
     this.renderModeUi();
     if (this.el.mode.value !== previousMode) {
@@ -409,23 +435,48 @@ export class ControlPanel {
     this.renderPower();
   }
 
-  setStatus(state, text) {
+  setStatus(state, key, vars) {
+    this.statusState = state;
+    this.statusKey = key;
+    this.statusVars = vars;
     this.el.statusDot.dataset.state = state;
-    this.el.statusText.textContent = text;
+    this.el.statusText.textContent = this.i18n.t(key, vars);
   }
 
-  showMessage(text) {
-    this.el.message.textContent = text;
+  showMessage(key, vars) {
+    this.messageKey = key;
+    this.messageVars = vars;
+    this.el.message.textContent = this.i18n.t(key, vars);
     this.el.message.hidden = false;
   }
 
   clearMessage() {
+    this.messageKey = null;
+    this.messageVars = null;
     this.el.message.textContent = "";
     this.el.message.hidden = true;
   }
 
+  refreshLanguage() {
+    this.i18n.applyDocument(this.document);
+    this.el.language.value = this.i18n.language;
+    if (this.statusKey) {
+      this.setStatus(this.statusState, this.statusKey, this.statusVars);
+    }
+    if (this.messageKey) {
+      this.showMessage(this.messageKey, this.messageVars);
+    }
+    this.renderPower();
+    this.el.effect.dataset.mode = "";
+    this.renderModeUi();
+    this.renderReadouts();
+  }
+
   setControlsEnabled(enabled) {
     this.el.powerBtn.disabled = !enabled;
+    this.el.debugActionButtons.forEach((button) => {
+      button.disabled = !enabled;
+    });
   }
 
   setConnectionState(state) {
@@ -467,8 +518,12 @@ export class ControlPanel {
     this.el.diagnosticsText.textContent = "";
   }
 
+  setDebugToolsVisible(visible) {
+    this.el.debugTools.hidden = !visible;
+  }
+
   renderUnsupported() {
-    this.setStatus("error", "不可用");
+    this.setStatus("error", "status.unavailable");
     this.el.connectBtn.hidden = true;
     this.el.showAllBtn.hidden = true;
     this.el.disconnectBtn.hidden = true;
@@ -476,9 +531,9 @@ export class ControlPanel {
     this.setControlsEnabled(false);
 
     if (!globalThis.isSecureContext) {
-      this.showMessage("当前页面不是 HTTPS（或 localhost），浏览器未开放蓝牙。请改用 HTTPS 地址打开本页；iPhone/iPad 请使用 Bluefy 浏览器（iOS 26.2 及以上也可在 Safari 启用 beacio 扩展）。");
+      this.showMessage("msg.unsupportedContext");
     } else {
-      this.showMessage("当前浏览器不支持 Web Bluetooth。电脑/安卓请使用 Chrome 或 Edge；iPhone/iPad 请改用 Bluefy 浏览器（iOS 26.2 及以上也可在 Safari 启用 beacio 扩展），并通过 HTTPS 或 localhost 打开本页。");
+      this.showMessage("msg.unsupportedBrowser");
     }
   }
 }

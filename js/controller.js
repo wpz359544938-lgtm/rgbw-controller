@@ -17,7 +17,8 @@ import {
 } from "./protocol.js";
 import { buildDiagnosticLines } from "./diagnostics.js";
 import { describeError } from "./ble-link.js";
-import { buildPlan, createDeviceState } from "./plan.js";
+import { createI18n, DEFAULT_LANGUAGE } from "./i18n.js";
+import { buildChannelTestPlan, buildForceStaticPlan, buildPlan, createDeviceState } from "./plan.js";
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -29,20 +30,23 @@ function modelFromName(name) {
 }
 
 export class BleController {
-  constructor({link, view, getDesiredState, debugMode = false}) {
+  constructor({link, view, getDesiredState, debugMode = false, i18n = null}) {
     this.link = link;
     this.view = view;
     this.getDesiredState = getDesiredState;
     this.debugMode = Boolean(debugMode);
+    this.i18n = i18n || createI18n(DEFAULT_LANGUAGE);
 
     this.connectionState = "disconnected";
     this.connectionEpoch = 0;
     this.deviceState = createDeviceState();
+    this.reportedState = null;
     this.deviceModel = null;
     this.deviceRgbw = true;
     this.hasStatusInfo = false;
     this.verification = null;
     this.lastSentHex = "";
+    this.debugTest = null;
 
     this.revision = 0;
     this.sentRevision = 0;
@@ -58,6 +62,14 @@ export class BleController {
     return this.link.isSupported;
   }
 
+  get t() {
+    return this.i18n.t;
+  }
+
+  errorText(error) {
+    return describeError(error, this.t);
+  }
+
   async connect(showAll) {
     if (!this.isSupported || this.connectionState === "connecting" || this.connectionState === "connected") {
       return;
@@ -68,14 +80,12 @@ export class BleController {
     this.connectionState = "connecting";
     this.view.setConnectionState("connecting");
     const scanAll = Boolean(showAll) || this.link.preferUnfilteredScan;
-    this.view.setStatus("connecting", scanAll
-      ? "正在查找蓝牙设备（将列出附近设备，请选择 SP648E 或 SP649E）…"
-      : "正在查找 SP648E / SP649E…");
+    this.view.setStatus("connecting", scanAll ? "status.connectingScanAll" : "status.connecting");
 
     let linkConnected = false;
     try {
       await this.link.connect(scanAll, {
-        onDeviceSelected: () => this.view.setStatus("connecting", "正在连接灯…")
+        onDeviceSelected: () => this.view.setStatus("connecting", "status.connectingDevice")
       });
 
       if (this.connectionState !== "connecting" || !this.link.isReady) return;
@@ -83,9 +93,9 @@ export class BleController {
       this.connectionEpoch += 1;
       const epoch = this.connectionEpoch;
       this.resetLinkTracking();
-      this.view.setDeviceName(this.link.deviceName || "控制器");
+      this.view.setDeviceName(this.link.deviceName || this.t("device.fallback"));
 
-      this.view.setStatus("connecting", "正在验证设备…");
+      this.view.setStatus("connecting", "status.connectingVerify");
       const result = await this.verifyController(epoch);
       if (epoch !== this.connectionEpoch) return;
 
@@ -93,8 +103,7 @@ export class BleController {
 
       if (result.status === "mismatch") {
         const lightType = formatHexByte(result.lightType);
-        this.closeConnection("error",
-          `已连接到其他型号的设备（灯型 0x${lightType}，不是 SP648E / SP649E），请重新选择。`);
+        this.closeConnection("error", "msg.wrongDevice", {lightType});
         return;
       }
 
@@ -122,23 +131,24 @@ export class BleController {
       this.sendTimer = null;
 
       if (result.status === "verified") {
-        this.view.setStatus("connected", "已连接");
+        this.view.setStatus("connected", "status.connected");
         this.view.clearMessage();
       } else {
-        this.view.setStatus("error", "已连接（未确认设备）");
+        this.view.setStatus("error", "status.connectedUnverified");
         if (result.status === "unsupported") {
-          this.view.showMessage("已连接，但该设备不支持状态通知，无法确认是否为 SP648E / SP649E；如果按钮无效，请断开后重新选择设备。");
+          this.view.showMessage("msg.noNotify");
         } else {
-          this.view.showMessage("已连接，但设备没有返回 SP648E / SP649E 状态响应，可能连错了设备；如果按钮无效，请断开后重新选择。");
+          this.view.showMessage("msg.noStatus");
         }
       }
 
       this.view.setConnectionState("connected");
+      if (this.debugMode) this.view.setDebugToolsVisible(true);
       this.updateDiagnostics({open: result.status !== "verified"});
     } catch (error) {
       if (linkConnected) {
         this.closeConnection("error");
-        this.view.showMessage(describeError(error));
+        this.view.showMessage("msg.error", {error: () => this.errorText(error)});
         return;
       }
 
@@ -146,20 +156,25 @@ export class BleController {
       this.connectionState = "disconnected";
       this.view.setDeviceName(null);
       this.view.hideDiagnostics();
+      this.view.setDebugToolsVisible(false);
       this.view.setConnectionState("disconnected");
 
       if (error?.name === "NotFoundError") {
-        this.view.setStatus("neutral", "未连接");
-        this.view.showMessage("未选择设备或没有找到设备。请确认灯已上电、手机蓝牙已开启并靠近控制器；仍找不到时点击“显示所有蓝牙设备”再选择 SP648E 或 SP649E。");
+        this.view.setStatus("neutral", "status.disconnected");
+        this.view.showMessage("msg.noDeviceSelected");
       } else {
-        this.view.setStatus("error", "连接失败");
-        this.view.showMessage(describeError(error));
+        this.view.setStatus("error", "status.failed");
+        this.view.showMessage("msg.error", {error: () => this.errorText(error)});
       }
     }
   }
 
   disconnect() {
     this.closeConnection("manual");
+  }
+
+  refreshLanguage() {
+    this.updateDiagnostics();
   }
 
   applyDeviceModel(model, rgbw) {
@@ -171,11 +186,13 @@ export class BleController {
   resetLinkTracking() {
     this.resolveStatusWaiter(false);
     this.deviceState = createDeviceState();
+    this.reportedState = null;
     this.hasStatusInfo = false;
     this.applyDeviceModel(null, true);
     this.view.setPower(false);
     this.lastSentHex = "";
     this.verification = null;
+    this.debugTest = null;
   }
 
   async verifyController(epoch) {
@@ -260,6 +277,7 @@ export class BleController {
     if (!patch) return;
 
     Object.assign(this.deviceState, patch);
+    this.reportedState = {...(this.reportedState || {}), ...patch};
     this.hasStatusInfo = true;
     const info = MODEL_BY_LIGHT_TYPE[this.deviceState.lightType] || null;
     if (info) this.applyDeviceModel(info.model, info.rgbw);
@@ -268,7 +286,7 @@ export class BleController {
     this.resolveStatusWaiter(true);
   }
 
-  closeConnection(outcome, errorText = null) {
+  closeConnection(outcome, messageKey = null, messageVars = null) {
     this.resolveStatusWaiter(false);
     this.link.disconnect();
     this.connectionState = "disconnected";
@@ -282,16 +300,17 @@ export class BleController {
 
     this.view.setDeviceName(null);
     this.view.hideDiagnostics();
+    this.view.setDebugToolsVisible(false);
     this.view.setConnectionState("disconnected");
 
     if (outcome === "lost") {
-      this.view.setStatus("error", "连接已断开");
-      this.view.showMessage("与灯的连接已断开，请重新连接。");
+      this.view.setStatus("error", "status.lost");
+      this.view.showMessage("msg.disconnected");
     } else if (outcome === "error") {
-      this.view.setStatus("error", "连接失败");
-      if (errorText) this.view.showMessage(errorText);
+      this.view.setStatus("error", "status.failed");
+      if (messageKey) this.view.showMessage(messageKey, messageVars);
     } else {
-      this.view.setStatus("neutral", "未连接");
+      this.view.setStatus("neutral", "status.disconnected");
       this.view.clearMessage();
     }
   }
@@ -309,7 +328,10 @@ export class BleController {
       deviceLightType: this.deviceState.lightType,
       verification: this.verification,
       status: this.hasStatusInfo ? this.deviceState : null,
-      lastSentHex: this.lastSentHex
+      reportedStatus: this.reportedState,
+      lastSentHex: this.lastSentHex,
+      debugTest: this.debugTest,
+      t: this.t
     });
   }
 
@@ -357,7 +379,7 @@ export class BleController {
     } catch (error) {
       if (epoch !== this.connectionEpoch) return;
       this.sending = false;
-      this.view.showMessage(`发送命令失败：${describeError(error)}`);
+      this.view.showMessage("msg.sendFailed", {error: () => this.errorText(error)});
       this.closeConnection("error");
       return;
     }
@@ -372,10 +394,66 @@ export class BleController {
     }
   }
 
+  // 调试序列：绕过常规下发计划直接发送原始帧，期间暂停自动同步，发送后刷新诊断。
+  async runDebugSequence(frames, {changes = {}, test} = {}) {
+    if (this.connectionState !== "connected" || !this.link.isReady || this.sending) return;
+
+    clearTimeout(this.sendTimer);
+    this.sendTimer = null;
+    const epoch = this.connectionEpoch;
+    this.sending = true;
+
+    try {
+      await this.writeFrames(frames, epoch);
+      if (epoch !== this.connectionEpoch) return;
+
+      Object.assign(this.deviceState, changes);
+      if (test !== undefined) this.debugTest = test;
+      if (changes.power === true) this.view.setPower(true);
+      this.sentRevision = this.revision;
+    } catch (error) {
+      if (epoch !== this.connectionEpoch) return;
+      this.sending = false;
+      this.view.showMessage("msg.sendFailed", {error: () => this.errorText(error)});
+      this.closeConnection("error");
+      return;
+    }
+
+    if (epoch !== this.connectionEpoch) return;
+    this.sending = false;
+    this.updateDiagnostics();
+
+    if (this.sentRevision !== this.revision) {
+      clearTimeout(this.sendTimer);
+      this.sendTimer = setTimeout(() => this.flush(), SEND_DELAY_MS);
+    }
+  }
+
+  async runChannelTest(testKey) {
+    if (this.connectionState !== "connected" || !this.link.isReady) return;
+    const plan = buildChannelTestPlan(testKey, this.deviceState, this.deviceRgbw);
+    if (!plan) return;
+    await this.runDebugSequence(plan.frames, {
+      changes: plan.changes,
+      test: {key: testKey, label: plan.label, expect: plan.expect}
+    });
+  }
+
+  async forceStaticMode() {
+    if (this.connectionState !== "connected" || !this.link.isReady) return;
+    const plan = buildForceStaticPlan(this.deviceState);
+    await this.runDebugSequence(plan.frames, {changes: plan.changes, test: null});
+  }
+
+  async refreshStatus() {
+    if (this.connectionState !== "connected" || !this.link.isReady) return;
+    await this.runDebugSequence([buildStateQueryFrame()]);
+  }
+
   async writeFrames(frames, epoch) {
     for (let index = 0; index < frames.length; index += 1) {
       if (epoch !== this.connectionEpoch || !this.link.isReady) {
-        throw new Error("连接已断开");
+        throw new Error(this.t("err.disconnected"));
       }
 
       await this.writeFrame(frames[index]);
