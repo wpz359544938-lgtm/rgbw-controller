@@ -222,11 +222,11 @@ export class BleLink {
   detectWriteMode(target) {
     const properties = target.properties || {};
 
-    if (properties.write && typeof target.writeValueWithResponse === "function") {
-      return "withResponse";
-    }
     if (properties.writeWithoutResponse && typeof target.writeValueWithoutResponse === "function") {
       return "withoutResponse";
+    }
+    if (properties.write && typeof target.writeValueWithResponse === "function") {
+      return "withResponse";
     }
     if (properties.write && typeof target.writeValue === "function") {
       return "legacy";

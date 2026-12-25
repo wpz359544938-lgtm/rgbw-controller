@@ -376,6 +376,8 @@ export class BleController {
 
       Object.assign(this.deviceState, plan.changes);
       this.sentRevision = targetRevision;
+      // 常规同步已按界面设置改写设备状态，之前的自检结果不再有效。
+      this.debugTest = null;
     } catch (error) {
       if (epoch !== this.connectionEpoch) return;
       this.sending = false;

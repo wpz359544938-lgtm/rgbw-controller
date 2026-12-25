@@ -3,7 +3,7 @@
 export const STORAGE_KEY = "sp64xe-control-v1";
 export const SEND_DELAY_MS = 60;
 export const CONNECT_SETTLE_MS = 400;
-export const FRAME_GAP_MS = 400;
+export const FRAME_GAP_MS = 60;
 export const VERIFY_TIMEOUT_MS = 3000;
 
 export const SPEED_MIN = 1;
