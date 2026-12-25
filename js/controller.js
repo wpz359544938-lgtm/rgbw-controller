@@ -468,6 +468,7 @@ export class BleController {
 
   async writeFrame(data) {
     this.lastSentHex = toHex(data);
+    if (this.debugMode) this.updateDiagnostics();
     await this.link.write(data);
   }
 }
