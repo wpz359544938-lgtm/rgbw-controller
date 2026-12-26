@@ -62,7 +62,9 @@ input {
 
 .lang-bar {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 8px;
   width: 100%;
   max-width: 800px;
   margin: 0 auto 0.5rem;
@@ -73,6 +75,17 @@ input {
   min-height: 36px;
   padding: 0 10px;
   font-size: 14px;
+}
+
+.lang-bar .btn {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+.debug-toggle[aria-pressed="true"] {
+  border-color: var(--md-primary);
+  background-color: color-mix(in srgb, var(--md-primary) 14%, transparent);
 }
 
 h1 {

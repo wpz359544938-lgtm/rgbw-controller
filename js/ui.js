@@ -44,6 +44,7 @@ export class ControlPanel {
     this.messageKey = null;
     this.messageVars = null;
     this.copyFeedbackTimer = null;
+    this.debugMode = false;
 
     this.i18n.applyDocument(this.document);
     this.el = this.queryElements();
@@ -52,6 +53,7 @@ export class ControlPanel {
     this.renderReadouts();
     this.renderModeUi();
     this.renderPower();
+    this.setDebugMode(false);
     this.bindEvents();
   }
 
@@ -59,6 +61,7 @@ export class ControlPanel {
     const byId = (id) => this.document.getElementById(id);
     return {
       language: byId("language"),
+      debugToggle: byId("debug-toggle-btn"),
       statusDot: byId("status-dot"),
       statusText: byId("status-text"),
       deviceName: byId("device-name"),
@@ -141,6 +144,7 @@ export class ControlPanel {
     el.powerBtn.addEventListener("click", () => this.onPowerToggle());
     el.language.addEventListener("change", () => this.handlers.onLanguageChange?.(el.language.value));
     el.diagnosticsCopy?.addEventListener("click", () => this.copyDiagnostics());
+    el.debugToggle?.addEventListener("click", () => this.handlers.onDebugToggle?.());
 
     el.color.addEventListener("input", () => this.onSettingInput());
     el.white.addEventListener("input", () => this.onSettingInput());
@@ -469,6 +473,7 @@ export class ControlPanel {
     if (this.messageKey) {
       this.showMessage(this.messageKey, this.messageVars);
     }
+    this.setDebugMode(this.debugMode);
     this.renderPower();
     this.el.effect.dataset.mode = "";
     this.renderModeUi();
@@ -569,11 +574,20 @@ export class ControlPanel {
     this.el.debugTools.hidden = !visible;
   }
 
+  setDebugMode(enabled) {
+    this.debugMode = Boolean(enabled);
+    const button = this.el.debugToggle;
+    if (!button) return;
+    button.setAttribute("aria-pressed", String(this.debugMode));
+    button.textContent = this.i18n.t(this.debugMode ? "debug.toggleOff" : "debug.toggleOn");
+  }
+
   renderUnsupported() {
     this.setStatus("error", "status.unavailable");
     this.el.connectBtn.hidden = true;
     this.el.showAllBtn.hidden = true;
     this.el.disconnectBtn.hidden = true;
+    if (this.el.debugToggle) this.el.debugToggle.hidden = true;
     this.hideDiagnostics();
     this.setControlsEnabled(false);
 

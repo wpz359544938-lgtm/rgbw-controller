@@ -284,6 +284,21 @@ export class BleController {
     this.updateDiagnostics();
   }
 
+  // 运行时切换排查模式：不重连也能显示/隐藏自检工具和诊断面板。
+  setDebugMode(enabled) {
+    this.debugMode = Boolean(enabled);
+    if (!this.debugMode) {
+      this.view.setDebugToolsVisible(false);
+      this.view.hideDiagnostics();
+      return;
+    }
+    const connected = this.connectionState === "connected" && this.link.isReady;
+    this.view.setDebugToolsVisible(connected);
+    if (connected || this.connectionSnapshot || this.disconnectInfo || this.eventLog.length > 0) {
+      this.updateDiagnostics();
+    }
+  }
+
   applyDeviceModel(model, rgbw) {
     this.deviceModel = model || null;
     this.deviceRgbw = rgbw !== false;
